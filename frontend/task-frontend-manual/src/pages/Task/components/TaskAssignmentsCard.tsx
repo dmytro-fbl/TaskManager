@@ -6,6 +6,11 @@ import {
   UPDATE_TASK_ASSIGNMENT,
 } from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
+import {
+  decimalToHoursAndMinutes,
+  formatHoursMinutes,
+  hoursAndMinutesToDecimal,
+} from '../../../utils/timeFormat';
 import { CheckIcon, CloseIcon, EditIcon, PlusIcon, TrashIcon } from '../../../components/icons';
 import { Badge, Button, Card, inputClass, useToast } from '../../../components/ui';
 
@@ -40,6 +45,12 @@ interface TaskAssignmentsCardProps {
   onUpdated: () => Promise<void> | void;
 }
 
+function parseNonNegativeInt(raw: string): number {
+  if (!raw.trim()) return 0;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.floor(num) : NaN;
+}
+
 export function TaskAssignmentsCard({
   taskId,
   assignments,
@@ -54,10 +65,12 @@ export function TaskAssignmentsCard({
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [selectedHours, setSelectedHours] = useState('1');
+  const [selectedMinutes, setSelectedMinutes] = useState('0');
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editRoleId, setEditRoleId] = useState('');
   const [editHours, setEditHours] = useState('');
+  const [editMinutes, setEditMinutes] = useState('');
 
   const [assignUser, { loading: assigning }] = useMutation(ASSIGN_USER_TO_TASK);
   const [updateAssignment, { loading: updating }] = useMutation(UPDATE_TASK_ASSIGNMENT);
@@ -70,9 +83,16 @@ export function TaskAssignmentsCard({
 
   const handleAssignSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const hours = Number(selectedHours);
-    if (!selectedUserId || Number.isNaN(hours) || hours <= 0) {
-      showToast('Оберіть учасника та вкажіть коректну кількість годин.', 'error');
+    const h = parseNonNegativeInt(selectedHours);
+    const m = parseNonNegativeInt(selectedMinutes);
+    if (!selectedUserId || Number.isNaN(h) || Number.isNaN(m) || m > 59) {
+      showToast('Оберіть учасника та вкажіть коректні години і хвилини (0–59).', 'error');
+      return;
+    }
+
+    const totalDecimal = hoursAndMinutesToDecimal(h, m);
+    if (totalDecimal <= 0) {
+      showToast('Оцінка часу має бути більшою за 0 хвилин.', 'error');
       return;
     }
 
@@ -82,12 +102,13 @@ export function TaskAssignmentsCard({
           taskId,
           userId: selectedUserId,
           roleId: selectedRoleId || null,
-          estimatedHours: hours,
+          estimatedHours: totalDecimal,
         },
       });
       setSelectedUserId('');
       setSelectedRoleId('');
       setSelectedHours('1');
+      setSelectedMinutes('0');
       setIsAdding(false);
       await onUpdated();
       showToast('Учасника додано до завдання');
@@ -100,15 +121,24 @@ export function TaskAssignmentsCard({
   };
 
   const handleStartEdit = (assignment: TaskAssignmentItem) => {
+    const { hours, minutes } = decimalToHoursAndMinutes(assignment.estimatedHours);
     setEditingUserId(assignment.userId);
     setEditRoleId(assignment.roleId || '');
-    setEditHours(String(assignment.estimatedHours));
+    setEditHours(String(hours));
+    setEditMinutes(String(minutes));
   };
 
   const handleSaveEdit = async (userId: string) => {
-    const hours = Number(editHours);
-    if (Number.isNaN(hours) || hours <= 0) {
-      showToast('Оцінка годин має бути більшою за 0.', 'error');
+    const h = parseNonNegativeInt(editHours);
+    const m = parseNonNegativeInt(editMinutes);
+    if (Number.isNaN(h) || Number.isNaN(m) || m > 59) {
+      showToast('Вкажіть цілі години та хвилини (0–59).', 'error');
+      return;
+    }
+
+    const totalDecimal = hoursAndMinutesToDecimal(h, m);
+    if (totalDecimal <= 0) {
+      showToast('Оцінка часу має бути більшою за 0 хвилин.', 'error');
       return;
     }
 
@@ -117,7 +147,7 @@ export function TaskAssignmentsCard({
         variables: {
           taskId,
           userId,
-          estimatedHours: hours,
+          estimatedHours: totalDecimal,
           roleId: editRoleId || null,
         },
       });
@@ -163,25 +193,38 @@ export function TaskAssignmentsCard({
                 className="border border-blue-200 bg-blue-50/30 rounded-lg p-2.5 space-y-2 text-sm"
               >
                 <div className="font-medium text-slate-900">{assignment.userName}</div>
+                <select
+                  value={editRoleId}
+                  onChange={(e) => setEditRoleId(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Без ролі</option>
+                  {roles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
                 <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={editRoleId}
-                    onChange={(e) => setEditRoleId(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Без ролі</option>
-                    {roles.map((role) => (
-                      <option key={role.id} value={role.id}>
-                        {role.name}
-                      </option>
-                    ))}
-                  </select>
                   <input
                     type="number"
-                    min="0.5"
-                    step="0.5"
+                    min="0"
+                    step="1"
                     value={editHours}
                     onChange={(e) => setEditHours(e.target.value)}
+                    placeholder="Год"
+                    aria-label="Години"
+                    className={inputClass}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    step="1"
+                    value={editMinutes}
+                    onChange={(e) => setEditMinutes(e.target.value)}
+                    placeholder="Хв"
+                    aria-label="Хвилини"
                     className={inputClass}
                   />
                 </div>
@@ -219,7 +262,7 @@ export function TaskAssignmentsCard({
                       {assignment.roleName || 'Без ролі'}
                     </Badge>
                     <span className="text-xs text-slate-500">
-                      {assignment.estimatedHours} год
+                      {formatHoursMinutes(assignment.estimatedHours)}
                     </span>
                   </div>
                 </div>
@@ -283,28 +326,39 @@ export function TaskAssignmentsCard({
                 ))}
               </select>
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={selectedRoleId}
-                  onChange={(e) => setSelectedRoleId(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">Без ролі</option>
-                  {roles.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
+              <select
+                value={selectedRoleId}
+                onChange={(e) => setSelectedRoleId(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Без ролі</option>
+                {roles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
 
+              <div className="grid grid-cols-2 gap-2">
                 <input
                   type="number"
-                  step="0.5"
-                  min="0.5"
+                  min="0"
+                  step="1"
                   value={selectedHours}
                   onChange={(e) => setSelectedHours(e.target.value)}
                   placeholder="Год"
-                  required
+                  aria-label="Години"
+                  className={inputClass}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="59"
+                  step="1"
+                  value={selectedMinutes}
+                  onChange={(e) => setSelectedMinutes(e.target.value)}
+                  placeholder="Хв"
+                  aria-label="Хвилини"
                   className={inputClass}
                 />
               </div>

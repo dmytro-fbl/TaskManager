@@ -5,8 +5,10 @@ import {
   UPDATE_PROJECT,
 } from '../../../graphql/mutations/project/projectMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { AlertTriangleIcon } from '../../../components/icons';
 import { Button, Field, Modal, inputClass, useToast } from '../../../components/ui';
+
+const PROJECT_TITLE_MAX_LENGTH = 180;
+const PROJECT_DESCRIPTION_MAX_LENGTH = 1000;
 
 interface EditProjectModalProps {
   isOpen: boolean;
@@ -77,6 +79,13 @@ export function EditProjectModal({
       return;
     }
 
+    if (description.trim().length > PROJECT_DESCRIPTION_MAX_LENGTH) {
+      setFormError(
+        `Опис проєкту не може перевищувати ${PROJECT_DESCRIPTION_MAX_LENGTH} символів.`,
+      );
+      return;
+    }
+
     const parsedBudget = budgetCap.trim() ? parseFloat(budgetCap) : null;
     if (parsedBudget !== null && (Number.isNaN(parsedBudget) || parsedBudget < 0)) {
       setFormError('Бюджет не може бути від’ємним.');
@@ -131,15 +140,15 @@ export function EditProjectModal({
     <Modal isOpen={isOpen} title="Редагувати проєкт" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {displayedError && (
-          <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{displayedError}</span>
+          <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+            {displayedError}
           </div>
         )}
 
         <Field label="Назва проєкту *">
           <input
             type="text"
+            maxLength={PROJECT_TITLE_MAX_LENGTH}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             disabled={isArchived}
@@ -148,22 +157,28 @@ export function EditProjectModal({
           />
         </Field>
 
-        <Field label="Опис">
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            disabled={isArchived}
-            className={inputClass}
-          />
-        </Field>
+        <div>
+          <Field label="Опис">
+            <textarea
+              rows={3}
+              maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={isArchived}
+              className={inputClass}
+            />
+          </Field>
+          <div className="mt-1 text-right text-xs text-slate-400">
+            {description.length} / {PROJECT_DESCRIPTION_MAX_LENGTH}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Бюджет годин">
+          <Field label="Бюджет (год)">
             <input
               type="number"
               min="0"
-              step="0.5"
+              step="any"
               value={budgetCap}
               onChange={(e) => setBudgetCap(e.target.value)}
               disabled={isArchived}

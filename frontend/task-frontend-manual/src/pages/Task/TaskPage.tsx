@@ -7,12 +7,13 @@ import { GET_TASK_ASSIGNMENTS } from '../../graphql/queries/task/taskQueries';
 import { UPDATE_TASK_STATUS } from '../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
 import type { GetMeData } from '../../components/layout/Header';
+import { roundHours } from '../../utils/timeFormat';
 import {
-  AlertTriangleIcon,
   ArrowLeftIcon,
   CalendarIcon,
   EditIcon,
   InfoIcon,
+  LockIcon,
 } from '../../components/icons';
 import { Badge, Button, Card, Field, inputClass, useToast, type BadgeColor } from '../../components/ui';
 import { EditTaskModal } from './components/EditTaskModal';
@@ -116,7 +117,7 @@ export function TaskDetailsPage() {
   const assignments = assignmentsQuery.data?.taskAssignments ?? [];
 
   const allocatedHours = useMemo(
-    () => assignments.reduce((acc, item) => acc + item.estimatedHours, 0),
+    () => roundHours(assignments.reduce((acc, item) => acc + item.estimatedHours, 0)),
     [assignments],
   );
 
@@ -213,7 +214,7 @@ export function TaskDetailsPage() {
 
       {isProjectArchived && (
         <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-2.5">
-          <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+          <LockIcon className="w-4 h-4 shrink-0" />
           <span>Проєкт в архіві — лише перегляд, зміни заборонені</span>
         </div>
       )}
@@ -226,10 +227,10 @@ export function TaskDetailsPage() {
       )}
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 space-y-4">
-          <Card className="p-5">
+        <div className="lg:col-span-2 min-w-0 space-y-4">
+          <Card className="p-5 min-w-0">
             <h2 className="font-semibold text-slate-900 mb-2">Опис</h2>
-            <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+            <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] max-h-72 overflow-y-auto pr-1">
               {task.notes?.trim() || 'Опис для цього завдання не вказано.'}
             </p>
           </Card>

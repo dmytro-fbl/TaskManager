@@ -1,3 +1,5 @@
+import { formatHoursMinutes } from '../../utils/timeFormat';
+
 interface BudgetProgressProps {
   usedHours: number;
   budgetHours?: number | null;
@@ -50,8 +52,8 @@ export function BudgetProgress({
     return (
       <div className="w-full">
         {!hideLabels && (
-          <div className="flex justify-between text-xs text-slate-500 mb-1">
-            <span>{usedHours} год</span>
+          <div className="flex justify-between gap-2 text-xs text-slate-500 mb-1">
+            <span>{formatHoursMinutes(usedHours)}</span>
             <span className="text-slate-400">Без ліміту</span>
           </div>
         )}
@@ -63,11 +65,11 @@ export function BudgetProgress({
   return (
     <div className="w-full">
       {!hideLabels && (
-        <div className="flex justify-between text-xs text-slate-500 mb-1">
-          <span>
-            {usedHours} / {safeBudget} год
+        <div className="flex justify-between gap-2 text-xs text-slate-500 mb-1">
+          <span className="truncate">
+            {formatHoursMinutes(usedHours)} / {formatHoursMinutes(safeBudget)}
           </span>
-          <span className={`font-medium ${textColor}`}>{percentage}%</span>
+          <span className={`font-medium shrink-0 ${textColor}`}>{percentage}%</span>
         </div>
       )}
       <ProgressBar percentage={percentage} />

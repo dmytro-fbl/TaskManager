@@ -26,6 +26,11 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Назва проекту не може бути порожньою.");
             }
 
+            if ((input.Description?.Trim().Length ?? 0) > 1000)
+            {
+                throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
+            }
+
             if (input.Deadline.Date < DateTimeOffset.UtcNow.Date)
             {
                 throw new GraphQLException("Дедлайн не може бути встановлений у минулому.");
@@ -89,6 +94,11 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 projectId,
                 currentProject.OwnerId,
                 "У вас немає прав на редагування цього проєкту.");
+
+            if ((description?.Trim().Length ?? 0) > 1000)
+            {
+                throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
+            }
 
             return await projectRepository.UpdateProjectAsync(projectId, title, description, budgetCap, deadline);
         }

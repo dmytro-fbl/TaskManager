@@ -1,6 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router-dom';
 import { GET_MANAGER_PROJECTS_DASHBOARD } from '../../graphql/queries/project/projectQuery';
+import { formatHoursMinutes } from '../../utils/timeFormat';
 import { Badge, BudgetProgress, Card } from '../ui';
 
 interface RoleHoursDto {
@@ -73,7 +74,7 @@ export function ManagerProjectsSection() {
                     >
                       {role.roleName}:{' '}
                       <strong className="font-semibold text-slate-900">
-                        {role.usedHours} год
+                        {formatHoursMinutes(role.usedHours)}
                       </strong>
                     </span>
                   ))}

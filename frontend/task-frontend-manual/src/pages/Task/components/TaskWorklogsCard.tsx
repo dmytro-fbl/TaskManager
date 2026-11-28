@@ -7,7 +7,13 @@ import {
   UPDATE_WORKLOG,
 } from '../../../graphql/queries/task/taskQueries';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { AlertTriangleIcon, CheckIcon, CloseIcon, EditIcon, TrashIcon } from '../../../components/icons';
+import {
+  decimalToHoursAndMinutes,
+  formatHoursMinutes,
+  hoursAndMinutesToDecimal,
+  roundHours,
+} from '../../../utils/timeFormat';
+import { CheckIcon, CloseIcon, EditIcon, TrashIcon } from '../../../components/icons';
 import { Badge, BudgetProgress, Button, Card, inputClass, useToast } from '../../../components/ui';
 
 export interface WorkLogItem {
@@ -29,6 +35,12 @@ interface TaskWorklogsCardProps {
   canEditTask: boolean;
 }
 
+function parseNonNegativeInt(raw: string): number {
+  if (!raw.trim()) return 0;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.floor(num) : NaN;
+}
+
 export function TaskWorklogsCard({
   taskId,
   allocatedHours,
@@ -38,12 +50,14 @@ export function TaskWorklogsCard({
   canEditTask,
 }: TaskWorklogsCardProps) {
   const { showToast } = useToast();
-  const [hoursSpent, setHoursSpent] = useState('');
+  const [hoursInput, setHoursInput] = useState('');
+  const [minutesInput, setMinutesInput] = useState('');
   const [comment, setComment] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const [editingWorkLogId, setEditingWorkLogId] = useState<string | null>(null);
-  const [editHours, setEditHours] = useState('');
+  const [editHoursInput, setEditHoursInput] = useState('');
+  const [editMinutesInput, setEditMinutesInput] = useState('');
   const [editComment, setEditComment] = useState('');
 
   const { data, loading, refetch } = useQuery<{ taskWorklogs: WorkLogItem[] }>(
@@ -59,16 +73,27 @@ export function TaskWorklogsCard({
   const [deleteWorkLog, { loading: deleting }] = useMutation(DELETE_WORKLOG);
 
   const worklogs = data?.taskWorklogs ?? [];
-  const spentHours = worklogs.reduce((acc, log) => acc + log.hoursSpent, 0);
-  const remainingHours = Math.max(allocatedHours - spentHours, 0);
+  const spentHours = roundHours(
+    worklogs.reduce((acc, log) => acc + log.hoursSpent, 0),
+  );
+  const safeAllocated = roundHours(allocatedHours);
+  const remainingHours = roundHours(Math.max(safeAllocated - spentHours, 0));
 
   const handleLogWork = async (event: FormEvent) => {
     event.preventDefault();
     setFormError(null);
 
-    const hours = Number(hoursSpent);
-    if (Number.isNaN(hours) || hours <= 0) {
-      setFormError('Вкажіть коректну кількість годин (більше 0).');
+    const parsedHours = parseNonNegativeInt(hoursInput);
+    const parsedMinutes = parseNonNegativeInt(minutesInput);
+
+    if (Number.isNaN(parsedHours) || Number.isNaN(parsedMinutes) || parsedMinutes > 59) {
+      setFormError('Вкажіть цілі години та хвилини (0–59).');
+      return;
+    }
+
+    const totalDecimal = hoursAndMinutesToDecimal(parsedHours, parsedMinutes);
+    if (totalDecimal <= 0) {
+      setFormError('Вкажіть час роботи (більше 0 хвилин).');
       return;
     }
 
@@ -77,12 +102,13 @@ export function TaskWorklogsCard({
         variables: {
           input: {
             taskId,
-            hoursSpent: hours,
+            hoursSpent: totalDecimal,
             comment: comment.trim() || null,
           },
         },
       });
-      setHoursSpent('');
+      setHoursInput('');
+      setMinutesInput('');
       setComment('');
       await refetch();
       showToast('Витрачений час записано');
@@ -94,15 +120,25 @@ export function TaskWorklogsCard({
   };
 
   const handleStartEdit = (log: WorkLogItem) => {
+    const { hours, minutes } = decimalToHoursAndMinutes(log.hoursSpent);
     setEditingWorkLogId(log.id);
-    setEditHours(String(log.hoursSpent));
+    setEditHoursInput(String(hours));
+    setEditMinutesInput(String(minutes));
     setEditComment(log.comment || '');
   };
 
   const handleSaveEdit = async (workLogId: string) => {
-    const hours = Number(editHours);
-    if (Number.isNaN(hours) || hours <= 0) {
-      showToast('Вкажіть коректну кількість годин (більше 0).', 'error');
+    const parsedHours = parseNonNegativeInt(editHoursInput);
+    const parsedMinutes = parseNonNegativeInt(editMinutesInput);
+
+    if (Number.isNaN(parsedHours) || Number.isNaN(parsedMinutes) || parsedMinutes > 59) {
+      showToast('Вкажіть цілі години та хвилини (0–59).', 'error');
+      return;
+    }
+
+    const totalDecimal = hoursAndMinutesToDecimal(parsedHours, parsedMinutes);
+    if (totalDecimal <= 0) {
+      showToast('Вкажіть час роботи (більше 0 хвилин).', 'error');
       return;
     }
 
@@ -111,7 +147,7 @@ export function TaskWorklogsCard({
         variables: {
           input: {
             workLogId,
-            hoursSpent: hours,
+            hoursSpent: totalDecimal,
             comment: editComment.trim() || null,
           },
         },
@@ -149,54 +185,69 @@ export function TaskWorklogsCard({
 
       <div className="grid grid-cols-3 gap-2 text-center text-xs text-slate-500 mb-3">
         <div className="bg-slate-50 rounded-lg py-2 px-1">
-          <div className="text-lg font-semibold text-slate-900">
-            {allocatedHours} <span className="text-xs font-normal">год</span>
+          <div className="text-sm sm:text-base font-semibold text-slate-900">
+            {formatHoursMinutes(safeAllocated)}
           </div>
           Виділено
         </div>
         <div className="bg-slate-50 rounded-lg py-2 px-1">
-          <div className="text-lg font-semibold text-slate-900">
-            {spentHours} <span className="text-xs font-normal">год</span>
+          <div className="text-sm sm:text-base font-semibold text-slate-900">
+            {formatHoursMinutes(spentHours)}
           </div>
           Використано
         </div>
         <div className="bg-slate-50 rounded-lg py-2 px-1">
-          <div className="text-lg font-semibold text-slate-900">
-            {remainingHours} <span className="text-xs font-normal">год</span>
+          <div className="text-sm sm:text-base font-semibold text-slate-900">
+            {formatHoursMinutes(remainingHours)}
           </div>
           Залишок
         </div>
       </div>
 
-      <BudgetProgress usedHours={spentHours} budgetHours={allocatedHours} hideLabels />
+      <BudgetProgress usedHours={spentHours} budgetHours={safeAllocated} hideLabels />
 
       {canEditTask && (
         <form onSubmit={handleLogWork} className="mt-4 space-y-2">
           {formError && (
-            <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
-              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{formError}</span>
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+              {formError}
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="number"
-              step="0.5"
-              min="0.1"
-              value={hoursSpent}
-              onChange={(e) => setHoursSpent(e.target.value)}
-              placeholder="Год"
-              className={`${inputClass} w-24`}
-              required
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={hoursInput}
+                onChange={(e) => setHoursInput(e.target.value)}
+                placeholder="0 год"
+                aria-label="Години"
+                className={`${inputClass} w-20`}
+              />
+              <input
+                type="number"
+                min="0"
+                max="59"
+                step="1"
+                value={minutesInput}
+                onChange={(e) => setMinutesInput(e.target.value)}
+                placeholder="0 хв"
+                aria-label="Хвилини"
+                className={`${inputClass} w-20`}
+              />
+            </div>
+
             <input
               type="text"
+              maxLength={300}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Що було зроблено..."
               className={`${inputClass} flex-1 min-w-[10rem]`}
             />
+
             <Button type="submit" variant="primary" disabled={logging}>
               {logging ? 'Збереження...' : 'Записати час'}
             </Button>
@@ -219,14 +270,26 @@ export function TaskWorklogsCard({
                 <div key={log.id} className="py-2.5 flex flex-wrap items-center gap-2">
                   <input
                     type="number"
-                    step="0.5"
-                    min="0.1"
-                    value={editHours}
-                    onChange={(e) => setEditHours(e.target.value)}
-                    className={`${inputClass} w-24`}
+                    min="0"
+                    step="1"
+                    value={editHoursInput}
+                    onChange={(e) => setEditHoursInput(e.target.value)}
+                    aria-label="Години"
+                    className={`${inputClass} w-20`}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    step="1"
+                    value={editMinutesInput}
+                    onChange={(e) => setEditMinutesInput(e.target.value)}
+                    aria-label="Хвилини"
+                    className={`${inputClass} w-20`}
                   />
                   <input
                     type="text"
+                    maxLength={300}
                     value={editComment}
                     onChange={(e) => setEditComment(e.target.value)}
                     placeholder="Коментар"
@@ -263,11 +326,11 @@ export function TaskWorklogsCard({
                 <span className="text-xs text-slate-400">
                   {new Date(log.logDate).toLocaleDateString('uk-UA')}
                 </span>
-                <span className="text-slate-500 flex-1 min-w-[8rem]">
+                <span className="text-slate-500 flex-1 min-w-[8rem] break-words [overflow-wrap:anywhere]">
                   {log.comment?.trim() || '—'}
                 </span>
                 <span className="font-semibold text-emerald-600 whitespace-nowrap">
-                  +{log.hoursSpent.toFixed(1)} год
+                  +{formatHoursMinutes(log.hoursSpent)}
                 </span>
 
                 {canModifyLog && (

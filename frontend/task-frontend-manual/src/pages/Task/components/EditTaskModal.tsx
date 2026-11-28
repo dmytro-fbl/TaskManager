@@ -101,6 +101,7 @@ export function EditTaskModal({
         <Field label="Назва *">
           <input
             type="text"
+            maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -108,14 +109,20 @@ export function EditTaskModal({
           />
         </Field>
 
-        <Field label="Опис">
-          <textarea
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
+        <div>
+          <Field label="Опис">
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <div className="mt-1 text-right text-xs text-slate-400">
+            {notes.length} / 2000
+          </div>
+        </div>
 
         <Field label="Пріоритет">
           <select

@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { GET_DASHBOARD_STATS } from '../../graphql/queries/project/projectQuery';
+import { formatHoursMinutes } from '../../utils/timeFormat';
 import { Badge, Card } from '../ui';
 
 interface DashboardStats {
@@ -51,15 +52,15 @@ export function DashboardStatsCard() {
 
       <Card className="p-4">
         <div className="text-xs text-slate-500">Загальний бюджет</div>
-        <div className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 mt-1.5">
-          {stats.totalBudgetHours} <span className="text-base font-medium text-slate-500">год</span>
+        <div className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 mt-1.5">
+          {formatHoursMinutes(stats.totalBudgetHours)}
         </div>
       </Card>
 
       <Card className="p-4">
         <div className="text-xs text-slate-500">Використано</div>
-        <div className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 mt-1.5">
-          {stats.totalUsedHours} <span className="text-base font-medium text-slate-500">год</span>
+        <div className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 mt-1.5">
+          {formatHoursMinutes(stats.totalUsedHours)}
         </div>
         <div className="text-xs text-slate-400 mt-1">{usedPercentage}% від бюджету</div>
       </Card>

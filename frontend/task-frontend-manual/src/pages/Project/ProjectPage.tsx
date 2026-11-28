@@ -162,17 +162,19 @@ export function ProjectsPage() {
             const usedHours = summary?.usedHours ?? 0;
 
             return (
-              <Link key={project.id} to={`/projects/${project.id}`} className="block group">
-                <Card className="p-4 h-full flex flex-col gap-3 hover:border-blue-300 hover:shadow-md transition">
+              <Link key={project.id} to={`/projects/${project.id}`} className="block group min-w-0">
+                <Card className="p-4 h-full flex flex-col gap-3 hover:border-blue-300 hover:shadow-md transition min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-semibold text-slate-900 leading-snug group-hover:text-blue-600 transition">
+                    <h2 className="font-semibold text-slate-900 leading-snug group-hover:text-blue-600 transition break-words [overflow-wrap:anywhere] min-w-0">
                       {project.title}
                     </h2>
                     {getCardBadge(project, summary?.usedHours)}
                   </div>
 
                   {project.description ? (
-                    <p className="text-sm text-slate-500 line-clamp-2">{project.description}</p>
+                    <p className="text-sm text-slate-500 line-clamp-2 break-words [overflow-wrap:anywhere]">
+                      {project.description}
+                    </p>
                   ) : (
                     <p className="text-sm text-slate-400 italic">Без опису</p>
                   )}

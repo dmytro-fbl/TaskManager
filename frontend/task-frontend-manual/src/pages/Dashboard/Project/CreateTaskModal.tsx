@@ -2,8 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { gql } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { AlertTriangleIcon, PlusIcon, TrashIcon } from '../../../components/icons';
+import { hoursAndMinutesToDecimal } from '../../../utils/timeFormat';
+import { PlusIcon, TrashIcon } from '../../../components/icons';
 import { Button, Field, Modal, inputClass, useToast } from '../../../components/ui';
+
+const TASK_TITLE_MAX_LENGTH = 200;
+const TASK_NOTES_MAX_LENGTH = 2000;
 
 const CREATE_TASK_MUTATION = gql`
   mutation CreateTask($input: CreateTaskInput!) {
@@ -61,7 +65,8 @@ export interface TaskRoleOption {
 interface DraftAssignee {
   userId: string;
   roleId: string;
-  estimatedHours: string;
+  hours: string;
+  minutes: string;
 }
 
 interface CreateTaskModalProps {
@@ -113,13 +118,13 @@ export function CreateTaskModal({
   const isBusy = creating || assigning;
 
   const handleAddAssigneeRow = () => {
-    setAssignees((prev) => [...prev, { userId: '', roleId: '', estimatedHours: '1' }]);
+    setAssignees((prev) => [
+      ...prev,
+      { userId: '', roleId: '', hours: '1', minutes: '0' },
+    ]);
   };
 
-  const handleUpdateAssignee = (
-    index: number,
-    patch: Partial<DraftAssignee>,
-  ) => {
+  const handleUpdateAssignee = (index: number, patch: Partial<DraftAssignee>) => {
     setAssignees((prev) =>
       prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
     );
@@ -138,6 +143,11 @@ export function CreateTaskModal({
       return;
     }
 
+    if (notes.trim().length > TASK_NOTES_MAX_LENGTH) {
+      setFormError(`Опис не може перевищувати ${TASK_NOTES_MAX_LENGTH} символів.`);
+      return;
+    }
+
     const effectiveStatusId = statusId || statuses[0]?.id;
     if (!effectiveStatusId) {
       setFormError('У проєкті відсутні доступні статуси завдань.');
@@ -146,6 +156,8 @@ export function CreateTaskModal({
 
     const validAssignees = assignees.filter((a) => a.userId);
     const seenUserIds = new Set<string>();
+    const parsedAssignees: { userId: string; roleId: string | null; decimalHours: number }[] = [];
+
     for (const row of validAssignees) {
       if (seenUserIds.has(row.userId)) {
         setFormError('Одного учасника можна призначити на таску лише один раз.');
@@ -153,11 +165,24 @@ export function CreateTaskModal({
       }
       seenUserIds.add(row.userId);
 
-      const hours = parseFloat(row.estimatedHours);
-      if (Number.isNaN(hours) || hours < 0) {
-        setFormError('Оцінка годин не може бути від’ємною.');
+      const h = row.hours.trim() ? Math.floor(Number(row.hours)) : 0;
+      const m = row.minutes.trim() ? Math.floor(Number(row.minutes)) : 0;
+      if (!Number.isFinite(h) || h < 0 || !Number.isFinite(m) || m < 0 || m > 59) {
+        setFormError('Вкажіть коректні години та хвилини (0–59) для виконавця.');
         return;
       }
+
+      const decimalHours = hoursAndMinutesToDecimal(h, m);
+      if (decimalHours <= 0) {
+        setFormError('Оцінка часу для виконавця має бути більшою за 0 хвилин.');
+        return;
+      }
+
+      parsedAssignees.push({
+        userId: row.userId,
+        roleId: row.roleId || null,
+        decimalHours,
+      });
     }
 
     try {
@@ -176,14 +201,14 @@ export function CreateTaskModal({
       });
 
       const createdTaskId = result.data?.createTask?.id;
-      if (createdTaskId && validAssignees.length > 0) {
-        for (const assignee of validAssignees) {
+      if (createdTaskId && parsedAssignees.length > 0) {
+        for (const assignee of parsedAssignees) {
           await assignUser({
             variables: {
               taskId: createdTaskId,
               userId: assignee.userId,
-              roleId: assignee.roleId || null,
-              estimatedHours: parseFloat(assignee.estimatedHours) || 0,
+              roleId: assignee.roleId,
+              estimatedHours: assignee.decimalHours,
             },
           });
         }
@@ -208,15 +233,15 @@ export function CreateTaskModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {formError && (
-          <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{formError}</span>
+          <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+            {formError}
           </div>
         )}
 
         <Field label="Назва завдання *">
           <input
             type="text"
+            maxLength={TASK_TITLE_MAX_LENGTH}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Наприклад: API авторизації (JWT)"
@@ -225,15 +250,21 @@ export function CreateTaskModal({
           />
         </Field>
 
-        <Field label="Опис">
-          <textarea
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Деталі реалізації та критерії готовності..."
-            className={inputClass}
-          />
-        </Field>
+        <div>
+          <Field label="Опис">
+            <textarea
+              rows={3}
+              maxLength={TASK_NOTES_MAX_LENGTH}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Деталі реалізації та критерії готовності..."
+              className={inputClass}
+            />
+          </Field>
+          <div className="mt-1 text-right text-xs text-slate-400">
+            {notes.length} / {TASK_NOTES_MAX_LENGTH}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Статус">
@@ -303,14 +334,14 @@ export function CreateTaskModal({
               {assignees.map((row, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-1 sm:grid-cols-[1fr_9rem_5.5rem_auto] gap-2 items-center bg-slate-50 border border-slate-200 rounded-xl p-2"
+                  className="grid grid-cols-1 sm:grid-cols-[1fr_7.5rem_4.25rem_4.25rem_auto] gap-2 items-center bg-slate-50 border border-slate-200 rounded-xl p-2"
                 >
                   <select
                     value={row.userId}
                     onChange={(e) => handleUpdateAssignee(index, { userId: e.target.value })}
                     className={inputClass}
                   >
-                    <option value="">Оберіть учасника...</option>
+                    <option value="">Учасник...</option>
                     {memberships.map((m) => (
                       <option key={m.userId} value={m.userId}>
                         {m.user.name}
@@ -334,12 +365,23 @@ export function CreateTaskModal({
                   <input
                     type="number"
                     min="0"
-                    step="0.5"
-                    value={row.estimatedHours}
-                    onChange={(e) =>
-                      handleUpdateAssignee(index, { estimatedHours: e.target.value })
-                    }
+                    step="1"
+                    value={row.hours}
+                    onChange={(e) => handleUpdateAssignee(index, { hours: e.target.value })}
                     placeholder="Год"
+                    aria-label="Години"
+                    className={inputClass}
+                  />
+
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    step="1"
+                    value={row.minutes}
+                    onChange={(e) => handleUpdateAssignee(index, { minutes: e.target.value })}
+                    placeholder="Хв"
+                    aria-label="Хвилини"
                     className={inputClass}
                   />
 

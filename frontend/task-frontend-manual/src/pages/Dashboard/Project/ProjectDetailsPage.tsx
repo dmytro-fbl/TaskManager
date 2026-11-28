@@ -8,12 +8,13 @@ import {
 } from '../../../graphql/queries/project/projectQuery';
 import { GET_ME_QUERY } from '../../../graphql/queries/autorization/autorizationQueries';
 import type { GetMeData } from '../../../components/layout/Header';
+import { formatHoursMinutes, roundHours } from '../../../utils/timeFormat';
 import {
-  AlertTriangleIcon,
   ArrowLeftIcon,
   CalendarIcon,
   EditIcon,
   InfoIcon,
+  LockIcon,
 } from '../../../components/icons';
 import { Badge, BudgetProgress, Button, Card } from '../../../components/ui';
 import { AddUserToProjectForm } from '../../Project/components/InviteExistingUserForm';
@@ -149,10 +150,11 @@ export function ProjectDetailsPage() {
     isAdmin || project.ownerId === currentUserId || userProjectRole === 'manager';
   const isViewerOnly = !hasFullAccess;
 
-  const usedHours =
-    dashboardData?.myProjectsDashboard?.find((item) => item.id === project.id)?.usedHours ?? 0;
-  const allocatedHours = project.budgetCap ?? 0;
-  const remainingHours = Math.max(allocatedHours - usedHours, 0);
+  const usedHours = roundHours(
+    dashboardData?.myProjectsDashboard?.find((item) => item.id === project.id)?.usedHours ?? 0,
+  );
+  const allocatedHours = roundHours(project.budgetCap ?? 0);
+  const remainingHours = roundHours(Math.max(allocatedHours - usedHours, 0));
 
   const tabs: { key: ProjectTab; label: string }[] = [
     { key: 'overview', label: 'Огляд' },
@@ -198,7 +200,7 @@ export function ProjectDetailsPage() {
 
       {isArchived && (
         <div className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-2.5">
-          <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+          <LockIcon className="w-4 h-4 shrink-0" />
           <span>Проєкт в архіві — лише перегляд, зміни заборонені</span>
         </div>
       )}
@@ -232,10 +234,10 @@ export function ProjectDetailsPage() {
 
       {activeTab === 'overview' && (
         <div className="grid md:grid-cols-3 gap-4">
-          <Card className="p-5 md:col-span-2 flex flex-col justify-between gap-4">
-            <div>
+          <Card className="p-5 md:col-span-2 min-w-0 flex flex-col justify-between gap-4">
+            <div className="min-w-0">
               <h2 className="font-semibold text-slate-900 mb-2">Опис</h2>
-              <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+              <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] max-h-72 overflow-y-auto pr-1">
                 {project.description?.trim() || 'Опис для цього проєкту не вказано.'}
               </p>
             </div>
@@ -244,28 +246,34 @@ export function ProjectDetailsPage() {
             </div>
           </Card>
 
-          <div className="space-y-4">
-            <Card className="p-5">
+          <div className="space-y-4 min-w-0">
+            <Card className="p-5 min-w-0">
               <h2 className="font-semibold text-slate-900 mb-3">Бюджетний ліміт</h2>
               <BudgetProgress usedHours={usedHours} budgetHours={allocatedHours} />
               {allocatedHours > 0 ? (
                 <div className="grid grid-cols-3 gap-2 mt-4 text-center text-xs text-slate-500">
-                  <div>
-                    <div className="text-lg font-semibold text-slate-900">{allocatedHours}</div>
-                    Виділено
+                  <div className="min-w-0">
+                    <div className="text-sm sm:text-base font-semibold text-slate-900 break-words">
+                      {formatHoursMinutes(allocatedHours)}
+                    </div>
+                    <div className="mt-0.5">Виділено</div>
                   </div>
-                  <div>
-                    <div className="text-lg font-semibold text-slate-900">{usedHours}</div>
-                    Використано
+                  <div className="min-w-0">
+                    <div className="text-sm sm:text-base font-semibold text-slate-900 break-words">
+                      {formatHoursMinutes(usedHours)}
+                    </div>
+                    <div className="mt-0.5">Використано</div>
                   </div>
-                  <div>
-                    <div className="text-lg font-semibold text-slate-900">{remainingHours}</div>
-                    Залишок
+                  <div className="min-w-0">
+                    <div className="text-sm sm:text-base font-semibold text-slate-900 break-words">
+                      {formatHoursMinutes(remainingHours)}
+                    </div>
+                    <div className="mt-0.5">Залишок</div>
                   </div>
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 mt-3">
-                  Використано {usedHours} год (ліміт не встановлено)
+                  Використано {formatHoursMinutes(usedHours)} (ліміт не встановлено)
                 </p>
               )}
             </Card>

@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { CREATE_PROJECT } from '../../../graphql/mutations/project/projectMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { AlertTriangleIcon } from '../../../components/icons';
 import { Button, Field, inputClass, useToast } from '../../../components/ui';
+
+const PROJECT_TITLE_MAX_LENGTH = 180;
+const PROJECT_DESCRIPTION_MAX_LENGTH = 1000;
 
 interface CreateProjectFormProps {
   onCreated?: () => void | Promise<void>;
@@ -26,6 +28,13 @@ export function CreateProjectForm({ onCreated, onCancel }: CreateProjectFormProp
 
     if (title.trim().length < 3) {
       setFormError('Назва проєкту повинна містити щонайменше 3 символи.');
+      return;
+    }
+
+    if (description.trim().length > PROJECT_DESCRIPTION_MAX_LENGTH) {
+      setFormError(
+        `Опис проєкту не може перевищувати ${PROJECT_DESCRIPTION_MAX_LENGTH} символів.`,
+      );
       return;
     }
 
@@ -71,15 +80,15 @@ export function CreateProjectForm({ onCreated, onCancel }: CreateProjectFormProp
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {displayedError && (
-        <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-          <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{displayedError}</span>
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+          {displayedError}
         </div>
       )}
 
       <Field label="Назва проєкту *">
         <input
           type="text"
+          maxLength={PROJECT_TITLE_MAX_LENGTH}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Наприклад: Портал клієнтів"
@@ -88,22 +97,28 @@ export function CreateProjectForm({ onCreated, onCancel }: CreateProjectFormProp
         />
       </Field>
 
-      <Field label="Опис">
-        <textarea
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Короткий опис цілей і завдань проєкту..."
-          className={inputClass}
-        />
-      </Field>
+      <div>
+        <Field label="Опис">
+          <textarea
+            rows={3}
+            maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Короткий опис цілей і завдань проєкту..."
+            className={inputClass}
+          />
+        </Field>
+        <div className="mt-1 text-right text-xs text-slate-400">
+          {description.length} / {PROJECT_DESCRIPTION_MAX_LENGTH}
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label="Бюджет годин">
+        <Field label="Бюджет (год)">
           <input
             type="number"
             min="0"
-            step="0.5"
+            step="any"
             value={budgetCap}
             onChange={(e) => setBudgetCap(e.target.value)}
             placeholder="Наприклад: 200"
