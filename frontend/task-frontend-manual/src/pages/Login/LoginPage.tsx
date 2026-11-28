@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation } from '@apollo/client/react';
 import { LOGIN_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
-import { AlertTriangleIcon, LogoMark } from '../../components/icons';
 import { Button, Card, Field, inputClass } from '../../components/ui';
 
 interface LoginData {
@@ -47,10 +47,9 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
       <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center gap-2">
-          <div className="flex items-center gap-2.5 text-xl font-bold text-blue-600">
-            <LogoMark className="w-8 h-8" />
-            <span>TaskTracker</span>
+        <div className="text-center space-y-1.5">
+          <div className="text-2xl font-bold tracking-tight text-blue-600">
+            TaskTracker
           </div>
           <p className="text-sm text-slate-500">
             Увійдіть у свій обліковий запис для роботи з проєктами
@@ -61,9 +60,8 @@ export default function LoginPage() {
           <h1 className="text-lg font-semibold text-slate-900 mb-5">Вхід у систему</h1>
 
           {errorMessage && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700">
-              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
+            <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {errorMessage}
             </div>
           )}
 
@@ -99,6 +97,13 @@ export default function LoginPage() {
               {loading ? 'Вхід...' : 'Увійти'}
             </Button>
           </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+            Маєте запрошення?{' '}
+            <Link to="/register" className="font-medium text-blue-600 hover:underline">
+              Перейти до реєстрації
+            </Link>
+          </div>
         </Card>
       </div>
     </div>

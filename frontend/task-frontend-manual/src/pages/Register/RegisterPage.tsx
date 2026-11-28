@@ -4,23 +4,38 @@ import { useMutation, useQuery } from '@apollo/client/react';
 import { VERIFY_TOKEN_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
 import { COMPLETE_REGISTRATION_MUTATION } from '../../graphql/mutations/autorization/invateMutations';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
-import { AlertTriangleIcon, LogoMark } from '../../components/icons';
 import { Button, Card, Field, inputClass, useToast } from '../../components/ui';
 
 interface VerifyTokenResponse {
-  verifyInviteToken: boolean;
+  verifyInviteToken: string;
 }
 
 interface CompleteRegResponse {
   completeRegistration: boolean;
 }
 
+function extractInviteToken(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  try {
+    const parsedUrl = new URL(trimmed);
+    return parsedUrl.searchParams.get('token')?.trim() || trimmed;
+  } catch {
+    const match = trimmed.match(/[?&]token=([^&]+)/i);
+    if (match?.[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+    return trimmed;
+  }
+}
+
 export default function RegisterPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const token = searchParams.get('token') || '';
+  const token = searchParams.get('token')?.trim() || '';
 
+  const [inviteInput, setInviteInput] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,6 +48,13 @@ export default function RegisterPage() {
 
   const [completeReg, { loading: isSubmitting, error: submitError }] =
     useMutation<CompleteRegResponse>(COMPLETE_REGISTRATION_MUTATION);
+
+  const handleApplyInvite = (event: FormEvent) => {
+    event.preventDefault();
+    const extracted = extractInviteToken(inviteInput);
+    if (!extracted) return;
+    setSearchParams({ token: extracted });
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -71,23 +93,59 @@ export default function RegisterPage() {
     }
   };
 
+  const headerBrand = (
+    <div className="text-center space-y-1.5">
+      <div className="text-2xl font-bold tracking-tight text-blue-600">TaskTracker</div>
+      <p className="text-sm text-slate-500">
+        Реєстрація за одноразовим запрошенням адміністратора
+      </p>
+    </div>
+  );
+
   if (!token) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
-        <Card className="w-full max-w-md p-6 text-center space-y-4">
-          <div className="mx-auto w-10 h-10 rounded-full bg-red-50 text-red-600 grid place-items-center">
-            <AlertTriangleIcon className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">Посилання не знайдено</h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Для реєстрації потрібне дійсне запрошення від адміністратора.
+        <div className="w-full max-w-md space-y-6">
+          {headerBrand}
+
+          <Card className="p-6 sm:p-7">
+            <h1 className="text-lg font-semibold text-slate-900 mb-2">
+              Реєстрація акаунту
+            </h1>
+            <p className="text-sm text-slate-500 mb-5">
+              Вставте код запрошення або повне посилання, отримане від адміністратора.
             </p>
-          </div>
-          <Link to="/login" className="inline-block">
-            <Button variant="secondary">Перейти до входу</Button>
-          </Link>
-        </Card>
+
+            <form onSubmit={handleApplyInvite} className="space-y-4">
+              <Field label="Код або посилання запрошення">
+                <input
+                  type="text"
+                  value={inviteInput}
+                  onChange={(e) => setInviteInput(e.target.value)}
+                  placeholder="https://.../register?token=... або код"
+                  required
+                  className={inputClass}
+                />
+              </Field>
+
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!inviteInput.trim()}
+                className="w-full py-2.5"
+              >
+                Продовжити реєстрацію
+              </Button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+              Вже маєте акаунт?{' '}
+              <Link to="/login" className="font-medium text-blue-600 hover:underline">
+                Увійти
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -108,18 +166,31 @@ export default function RegisterPage() {
 
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
-        <Card className="w-full max-w-md p-6 text-center space-y-4">
-          <div className="mx-auto w-10 h-10 rounded-full bg-red-50 text-red-600 grid place-items-center">
-            <AlertTriangleIcon className="w-5 h-5" />
-          </div>
-          <div>
+        <div className="w-full max-w-md space-y-6">
+          {headerBrand}
+
+          <Card className="p-6 sm:p-7 space-y-4">
             <h1 className="text-lg font-semibold text-slate-900">Недійсне запрошення</h1>
-            <p className="text-sm text-slate-500 mt-1">{tokenError}</p>
-          </div>
-          <Link to="/login" className="inline-block">
-            <Button variant="secondary">Перейти до входу</Button>
-          </Link>
-        </Card>
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {tokenError}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setInviteInput('');
+                  setSearchParams({});
+                }}
+              >
+                Ввести інший код
+              </Button>
+              <Link to="/login" className="ml-auto">
+                <Button variant="ghost">Перейти до входу</Button>
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -132,23 +203,17 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
       <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center gap-2">
-          <div className="flex items-center gap-2.5 text-xl font-bold text-blue-600">
-            <LogoMark className="w-8 h-8" />
-            <span>TaskTracker</span>
-          </div>
-          <p className="text-sm text-slate-500">
-            Заповніть дані для завершення реєстрації
-          </p>
-        </div>
+        {headerBrand}
 
         <Card className="p-6 sm:p-7">
-          <h1 className="text-lg font-semibold text-slate-900 mb-5">Створення акаунту</h1>
+          <h1 className="text-lg font-semibold text-slate-900 mb-1">Створення акаунту</h1>
+          <p className="text-xs text-slate-500 mb-5">
+            Email: <span className="font-medium text-slate-700">{data.verifyInviteToken}</span>
+          </p>
 
           {displayedError && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700">
-              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{displayedError}</span>
+            <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {displayedError}
             </div>
           )}
 
@@ -195,6 +260,13 @@ export default function RegisterPage() {
               {isSubmitting ? 'Реєструємо...' : 'Зареєструватись'}
             </Button>
           </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+            Вже маєте акаунт?{' '}
+            <Link to="/login" className="font-medium text-blue-600 hover:underline">
+              Увійти
+            </Link>
+          </div>
         </Card>
       </div>
     </div>
