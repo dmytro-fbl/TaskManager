@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AlertTriangleIcon, CheckIcon, CloseIcon } from '../icons';
+import { CheckIcon, CloseIcon } from '../icons';
 
 export type ToastType = 'ok' | 'error';
 
@@ -34,7 +34,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => [...prev, { id, message, type }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3200);
+    }, 3500);
   }, []);
 
   const value = useMemo(() => ({ showToast }), [showToast]);
@@ -42,26 +42,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-auto pointer-events-none">
+      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[calc(100%-2rem)] max-w-md pointer-events-none">
         {toasts.map((item) => (
           <div
             key={item.id}
             role="status"
-            className={`pointer-events-auto flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-sm shadow-lg text-white ${
-              item.type === 'ok' ? 'bg-emerald-600' : 'bg-red-600'
+            className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-md ${
+              item.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
           >
-            {item.type === 'ok' ? (
-              <CheckIcon className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+            {item.type === 'ok' && (
+              <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
             )}
-            <span className="flex-1">{item.message}</span>
+            <span className="flex-1 font-medium">{item.message}</span>
             <button
               type="button"
               aria-label="Закрити сповіщення"
               onClick={() => dismiss(item.id)}
-              className="opacity-80 hover:opacity-100 cursor-pointer"
+              className={`p-0.5 rounded transition cursor-pointer ${
+                item.type === 'ok'
+                  ? 'text-emerald-600/80 hover:text-emerald-900'
+                  : 'text-rose-600/80 hover:text-rose-900'
+              }`}
             >
               <CloseIcon className="w-3.5 h-3.5" />
             </button>

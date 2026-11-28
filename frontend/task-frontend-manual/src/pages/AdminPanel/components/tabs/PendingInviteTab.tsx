@@ -4,7 +4,6 @@ import { GET_PENDING_INVITES_QUERY } from '../../../../graphql/queries/user/user
 import { GENERATE_INVITE_MUTATIONS } from '../../../../graphql/mutations/autorization/invateMutations';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
 import {
-  AlertTriangleIcon,
   CheckIcon,
   CopyIcon,
   PlusIcon,
@@ -248,9 +247,8 @@ export default function PendingInviteTab() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {modalErrorMessage && (
-            <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{modalErrorMessage}</span>
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+              {modalErrorMessage}
             </div>
           )}
 

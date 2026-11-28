@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { UPDATE_TASK_DETAILS } from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { AlertTriangleIcon } from '../../../components/icons';
 import { Button, Field, Modal, inputClass, useToast } from '../../../components/ui';
 
 interface EditTaskModalProps {
@@ -94,9 +93,8 @@ export function EditTaskModal({
     <Modal isOpen={isOpen} title="Редагувати таску" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {displayedError && (
-          <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-            <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{displayedError}</span>
+          <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+            {displayedError}
           </div>
         )}
 
