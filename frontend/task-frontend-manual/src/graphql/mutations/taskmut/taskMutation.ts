@@ -93,3 +93,17 @@ export const REMOVE_USER_FROM_TASK = gql`
         removeUserFromTask(taskId: $taskId, userId: $userId)
     }
 `;
+
+export const UPDATE_TASK_DETAILS = gql`
+    mutation UpdateTaskDetails($input: UpdateTaskInput!) {
+        updateTaskDetails(input: $input) {
+            id
+            title
+            notes
+            priority
+            startDate
+            dueDate
+            updatedAt
+        }
+    }
+`;
