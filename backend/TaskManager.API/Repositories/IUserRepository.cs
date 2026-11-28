@@ -19,5 +19,6 @@ namespace TaskManager.API.Repositories
 
         Task<bool> UpdateRefreshTokenAsync(Guid userId, string? refreshToken, DateTime? expiryTime);
         Task<IEnumerable<User>> GetUsersPendingInviteAsync();
+        Task<bool> DeletePendingInviteAsync(Guid userId);
     }
 }

@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { GET_PENDING_INVITES_QUERY } from '../../../../graphql/queries/user/userQuery';
-import { GENERATE_INVITE_MUTATIONS } from '../../../../graphql/mutations/autorization/invateMutations';
+import {
+  DELETE_INVITE_MUTATION,
+  GENERATE_INVITE_MUTATIONS,
+} from '../../../../graphql/mutations/autorization/invateMutations';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
 import {
   CheckIcon,
   CopyIcon,
   PlusIcon,
   RefreshIcon,
+  TrashIcon,
 } from '../../../../components/icons';
 import { Badge, Button, Card, Field, Modal, inputClass, useToast } from '../../../../components/ui';
 
@@ -53,6 +57,8 @@ export default function PendingInviteTab() {
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [copiedModalLink, setCopiedModalLink] = useState(false);
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
+  const [inviteToDelete, setInviteToDelete] = useState<PendingUser | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { data, loading, error, refetch } = useQuery<GetPendingInvitesData>(
     GET_PENDING_INVITES_QUERY,
@@ -61,6 +67,7 @@ export default function PendingInviteTab() {
 
   const [generateInvite, { loading: inviteLoading, error: inviteError }] =
     useMutation<GenerateInviteData>(GENERATE_INVITE_MUTATIONS);
+  const [deleteInvite, { loading: deleting }] = useMutation(DELETE_INVITE_MUTATION);
 
   const pendingUsers = data?.pendingInviteUsers ?? [];
 
@@ -128,6 +135,21 @@ export default function PendingInviteTab() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!inviteToDelete) return;
+    setDeleteError(null);
+    try {
+      await deleteInvite({ variables: { userId: inviteToDelete.id } });
+      setInviteToDelete(null);
+      await refetch();
+      showToast('Запрошення видалено');
+    } catch (err) {
+      setDeleteError(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити запрошення.',
+      );
+    }
+  };
+
   if (loading && !data) {
     return (
       <Card className="p-6 text-sm text-slate-400">
@@ -138,7 +160,7 @@ export default function PendingInviteTab() {
 
   if (error) {
     return (
-      <Card className="p-4 text-sm text-red-600">
+      <Card className="p-4 text-sm text-rose-700 bg-rose-50 border-rose-200">
         {getFriendlyErrorMessage(error as CustomApolloError) ||
           'Не вдалося завантажити список запрошень.'}
       </Card>
@@ -163,10 +185,10 @@ export default function PendingInviteTab() {
         <table className="w-full text-sm">
           <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
             <tr>
-              <th className="text-left font-medium px-4 py-2.5">Email</th>
-              <th className="text-left font-medium px-4 py-2.5">Роль</th>
-              <th className="text-left font-medium px-4 py-2.5">Діє до</th>
-              <th className="text-right font-medium px-4 py-2.5">Дії</th>
+              <th className="text-left font-medium px-3 py-2">Email</th>
+              <th className="text-left font-medium px-3 py-2">Роль</th>
+              <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Діє до</th>
+              <th className="text-right font-medium px-3 py-2">Дії</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -184,15 +206,17 @@ export default function PendingInviteTab() {
 
                 return (
                   <tr key={invite.id} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                      {invite.email}
+                    <td className="px-3 py-2 font-medium text-slate-900 max-w-[12rem] sm:max-w-[16rem]">
+                      <div className="truncate" title={invite.email}>
+                        {invite.email}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <Badge color={invite.isAdmin ? 'blue' : 'slate'}>
                         {invite.isAdmin ? 'admin' : 'user'}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap hidden sm:table-cell">
                       {isExpired ? (
                         <Badge color="red">Прострочено</Badge>
                       ) : (
@@ -201,36 +225,52 @@ export default function PendingInviteTab() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {isExpired ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={inviteLoading}
-                          onClick={() => handleRegenerate(invite.email, invite.isAdmin)}
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        {isExpired ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={inviteLoading}
+                            onClick={() => handleRegenerate(invite.email, invite.isAdmin)}
+                          >
+                            <RefreshIcon className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Перегенерувати</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleCopyLink(link, invite.id)}
+                          >
+                            {isRowCopied ? (
+                              <>
+                                <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                <span className="text-emerald-700 hidden sm:inline">
+                                  Скопійовано
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <CopyIcon className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Копіювати</span>
+                              </>
+                            )}
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setInviteToDelete(invite);
+                          }}
+                          title="Видалити запрошення"
+                          aria-label={`Видалити запрошення для ${invite.email}`}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                         >
-                          <RefreshIcon className="w-3.5 h-3.5" />
-                          <span>Перегенерувати</span>
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleCopyLink(link, invite.id)}
-                        >
-                          {isRowCopied ? (
-                            <>
-                              <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
-                              <span className="text-emerald-700">Скопійовано</span>
-                            </>
-                          ) : (
-                            <>
-                              <CopyIcon className="w-3.5 h-3.5" />
-                              <span>Копіювати</span>
-                            </>
-                          )}
-                        </Button>
-                      )}
+                          <TrashIcon className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -321,6 +361,41 @@ export default function PendingInviteTab() {
             )}
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(inviteToDelete)}
+        title="Видалення запрошення"
+        onClose={() => setInviteToDelete(null)}
+      >
+        <div className="space-y-4">
+          {deleteError && (
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+              {deleteError}
+            </div>
+          )}
+          <p className="text-sm text-slate-600">
+            Ви впевнені, що хочете видалити запрошення для{' '}
+            <strong className="text-slate-900">{inviteToDelete?.email}</strong>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setInviteToDelete(null)}
+              disabled={deleting}
+            >
+              Скасувати
+            </Button>
+            <Button
+              variant="danger"
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={handleConfirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? 'Видалення...' : 'Видалити'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
