@@ -1,178 +1,242 @@
-import { gql } from "@apollo/client";
-import { useMutation, useQuery } from "@apollo/client/react";
-import { FiShield, FiLock, FiUnlock } from 'react-icons/fi';
-import { getFriendlyErrorMessage } from "../../../../utils/errorHandler";
-import User from "../../../../types/User";
-import { GET_USERS_QUERY } from "../../../../graphql/queries/user/userQuery";
-import { TOGGLE_USER_ROLE, TOGGLE_USER_STATUS } from "../../../../graphql/mutations/user/userMutations";
+import { useState } from 'react';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { GET_USERS_QUERY } from '../../../../graphql/queries/user/userQuery';
+import {
+  TOGGLE_USER_ROLE,
+  TOGGLE_USER_STATUS,
+} from '../../../../graphql/mutations/user/userMutations';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
+import type User from '../../../../types/User';
+import { LockIcon, ShieldIcon, UnlockIcon } from '../../../../components/icons';
+import { Badge, Button, Card, Modal, useToast } from '../../../../components/ui';
 
 interface GetUserData {
-    users: User[];
+  users: User[];
 }
 
+type PendingAction =
+  | { type: 'role'; user: User }
+  | { type: 'status'; user: User }
+  | null;
 
 export default function UsersTab() {
+  const { showToast } = useToast();
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
 
-    const { data, loading, error, refetch } = useQuery<GetUserData>(GET_USERS_QUERY, {
-        fetchPolicy: 'network-only'
-    });
+  const { data, loading, error, refetch } = useQuery<GetUserData>(GET_USERS_QUERY, {
+    fetchPolicy: 'network-only',
+  });
 
-    const [toggleRole] = useMutation(TOGGLE_USER_ROLE);
-    const [toggleStatus] = useMutation(TOGGLE_USER_STATUS);
+  const [toggleRole, { loading: togglingRole }] = useMutation(TOGGLE_USER_ROLE);
+  const [toggleStatus, { loading: togglingStatus }] = useMutation(TOGGLE_USER_STATUS);
 
-    const handleToggleRole = async (userId: string, currentIsAdmin: boolean) => {
-      const actionText = currentIsAdmin ? 'забрати права адміністатора у' : 'надати права адміністратора';
-      if(!window.confirm(`Ви впевнені, що хочте ${actionText} цього користувача?`)) return;
+  const users = data?.users ?? [];
+  const isBusy = togglingRole || togglingStatus;
 
-      try{
-          await toggleRole({
-            variables: {userId, isAdmin: !currentIsAdmin}
-          });
-          refetch();
-      }catch (err: any){
-        alert(getFriendlyErrorMessage(err));
-      }
-    }
-
-    const handleToggleStatus = async (userId: string, currentIsActive: boolean) => {
-    const actionText = currentIsActive ? 'заблокувати' : 'розблокувати';
-    if (!window.confirm(`Ви впевнені, що хочете ${actionText} цього користувача?`)) return;
+  const handleConfirmAction = async () => {
+    if (!pendingAction) return;
+    const { type, user } = pendingAction;
 
     try {
-      await toggleStatus({ 
-        variables: { userId, isActive: !currentIsActive } 
-      });
-      refetch(); 
-    } catch (err: any) {
-      alert(getFriendlyErrorMessage(err));
+      if (type === 'role') {
+        await toggleRole({
+          variables: { userId: user.id, isAdmin: !user.isAdmin },
+        });
+        showToast(
+          user.isAdmin
+            ? `Права адміністратора знято для ${user.name}`
+            : `Користувачу ${user.name} надано права адміністратора`,
+        );
+      } else {
+        await toggleStatus({
+          variables: { userId: user.id, isActive: !user.isActive },
+        });
+        showToast(
+          user.isActive
+            ? `Користувача ${user.name} заблоковано`
+            : `Користувача ${user.name} розблоковано`,
+        );
+      }
+
+      setPendingAction(null);
+      await refetch();
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Помилка виконання дії.',
+        'error',
+      );
     }
   };
 
-    const formatDate = (dateString: string) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('uk-UA', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    };
+  if (loading && !data) {
+    return (
+      <Card className="p-6 text-sm text-slate-400">
+        Завантаження користувачів...
+      </Card>
+    );
+  }
 
-    if (loading) {
-        return (
-            <div className="bg-bg-card p-10 rounded-xl shadow-sm border border-gray-100 flex justify-center items-center">
-                <div className="animate-spin rounded-full h-10 w-10 border-4 border-gray-200 border-t-primary"></div>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="bg-red-50 p-6 rounded-xl border border-red-200 text-red-600">
-                <h3 className="font-bold text-lg mb-2">Помилка завантаження</h3>
-                <p>{getFriendlyErrorMessage(error)}</p>
-            </div>
-        );
-    }
-
-
+  if (error) {
+    return (
+      <Card className="p-4 text-sm text-red-600">
+        {getFriendlyErrorMessage(error as CustomApolloError) ||
+          'Не вдалося завантажити користувачів.'}
+      </Card>
+    );
+  }
 
   return (
-    <div className="bg-bg-card rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-      {/* Шапка таблиці */}
-      <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
-        <h2 className="text-xl font-bold text-text-main">Список користувачів</h2>
-        <span className="bg-gray-100 text-text-muted px-3 py-1 rounded-full text-sm font-medium">
-          Всього: {data?.users.length || 0}
-        </span>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-slate-900">Користувачі</h2>
+        <Badge color="slate">{users.length}</Badge>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-gray-50 text-text-muted text-sm uppercase tracking-wider">
-              <th className="p-4 font-medium">Користувач</th>
-              <th className="p-4 font-medium">Email</th>
-              <th className="p-4 font-medium">Роль</th>
-              <th className="p-4 font-medium">Статус</th>
-              <th className="p-4 font-medium">Дата реєстрації</th>
-              <th className="p-4 font-medium text-right">Дії</th>
+      <Card className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
+            <tr>
+              <th className="text-left font-medium px-4 py-2.5">Ім&apos;я</th>
+              <th className="text-left font-medium px-4 py-2.5">Email</th>
+              <th className="text-left font-medium px-4 py-2.5">Роль</th>
+              <th className="text-left font-medium px-4 py-2.5">Статус</th>
+              <th className="text-right font-medium px-4 py-2.5">Дії</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
-            {data?.users.map((user) => (
-              <tr key={user.id} className="hover:bg-gray-50/50 transition-colors">
-                <td className="p-4 font-medium text-text-main">
-                  {user.name}
-                </td>
-                <td className="p-4 text-text-muted">
-                  {user.email}
-                </td>
-                <td className="p-4">
-                  {/* Плашка для ролі */}
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                    user.isAdmin 
-                      ? 'bg-purple-100 text-purple-700' 
-                      : 'bg-blue-100 text-blue-700'
-                  }`}>
-                    {user.isAdmin ? 'Admin' : 'User'}
-                  </span>
-                </td>
-                <td className="p-4">
-                  {/* Плашка для статусу */}
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                    user.isActive 
-                      ? 'bg-green-100 text-green-700' 
-                      : 'bg-red-100 text-red-700'
-                  }`}>
-                    {user.isActive ? 'Активний' : 'Заблокований'}
-                  </span>
-                </td>
-                <td className="p-4 text-sm text-text-muted">
-                  {formatDate(user.createdAt)}
-                </td>
-                <td className="p-4 text-right">
-
-                  {/* Кнопки дій */}
-                 <button 
-                    onClick={() => handleToggleRole(user.id, user.isAdmin)}
-                    title={user.isAdmin ? "Забрати права адміна" : "Зробити адміном"}
-                    className={`p-2 rounded-md transition-colors ${
-                      user.isAdmin 
-                        ? 'text-purple-600 bg-purple-50 hover:bg-purple-100' 
-                        : 'text-gray-400 hover:text-purple-600 hover:bg-purple-50'
-                    }`}
-                  >
-                    <FiShield size={18} />
-                  </button>
-                  
-                  {/* Кнопка статусу */}
-                  <button 
-                    onClick={() => handleToggleStatus(user.id, user.isActive)}
-                    title={user.isActive ? "Заблокувати" : "Розблокувати"}
-                    className={`p-2 rounded-md transition-colors ${
-                      user.isActive 
-                        ? 'text-gray-400 hover:text-danger hover:bg-red-50' 
-                        : 'text-danger bg-red-50 hover:bg-red-100'
-                    }`}
-                  >
-                    {user.isActive ? <FiLock size={18} /> : <FiUnlock size={18} />}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            
-            {data?.users.length === 0 && (
+          <tbody className="divide-y divide-slate-100">
+            {users.length === 0 ? (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-text-muted">
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
                   Користувачів не знайдено
                 </td>
               </tr>
+            ) : (
+              users.map((user) => (
+                <tr key={user.id} className="hover:bg-slate-50/50">
+                  <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                    {user.name}
+                  </td>
+                  <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                    {user.email}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <Badge color={user.isAdmin ? 'blue' : 'slate'}>
+                      {user.isAdmin ? 'Адмін' : 'Користувач'}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <Badge color={user.isActive ? 'emerald' : 'red'}>
+                      {user.isActive ? 'Активний' : 'Заблокований'}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ type: 'role', user })}
+                      title={
+                        user.isAdmin
+                          ? 'Забрати права адміністратора'
+                          : 'Зробити адміністратором'
+                      }
+                      aria-label={
+                        user.isAdmin
+                          ? `Забрати права адміністратора у ${user.name}`
+                          : `Зробити ${user.name} адміністратором`
+                      }
+                      className={`p-1.5 rounded-lg transition cursor-pointer ${
+                        user.isAdmin
+                          ? 'text-blue-600 bg-blue-50 hover:bg-blue-100'
+                          : 'text-slate-400 hover:text-blue-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <ShieldIcon className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction({ type: 'status', user })}
+                      title={user.isActive ? 'Заблокувати' : 'Розблокувати'}
+                      aria-label={
+                        user.isActive
+                          ? `Заблокувати ${user.name}`
+                          : `Розблокувати ${user.name}`
+                      }
+                      className={`p-1.5 rounded-lg transition cursor-pointer ${
+                        user.isActive
+                          ? 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                          : 'text-red-600 bg-red-50 hover:bg-red-100'
+                      }`}
+                    >
+                      {user.isActive ? (
+                        <LockIcon className="w-4 h-4" />
+                      ) : (
+                        <UnlockIcon className="w-4 h-4" />
+                      )}
+                    </button>
+                  </td>
+                </tr>
+              ))
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
+
+      <Modal
+        isOpen={Boolean(pendingAction)}
+        title={
+          pendingAction?.type === 'role'
+            ? 'Зміна ролі користувача'
+            : 'Зміна статусу користувача'
+        }
+        onClose={() => setPendingAction(null)}
+      >
+        {pendingAction && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {pendingAction.type === 'role' ? (
+                <>
+                  Ви впевнені, що хочете{' '}
+                  {pendingAction.user.isAdmin
+                    ? 'забрати права адміністратора у'
+                    : 'надати права адміністратора користувачу'}{' '}
+                  <strong className="text-slate-900">{pendingAction.user.name}</strong>?
+                </>
+              ) : (
+                <>
+                  Ви впевнені, що хочете{' '}
+                  {pendingAction.user.isActive ? 'заблокувати' : 'розблокувати'} користувача{' '}
+                  <strong className="text-slate-900">{pendingAction.user.name}</strong>?
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setPendingAction(null)}
+                disabled={isBusy}
+              >
+                Скасувати
+              </Button>
+              <Button
+                variant={
+                  pendingAction.type === 'status' && pendingAction.user.isActive
+                    ? 'danger'
+                    : 'primary'
+                }
+                className={
+                  pendingAction.type === 'status' && pendingAction.user.isActive
+                    ? 'bg-red-600 text-white hover:bg-red-700'
+                    : ''
+                }
+                onClick={handleConfirmAction}
+                disabled={isBusy}
+              >
+                {isBusy ? 'Зачекайте...' : 'Підтвердити'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

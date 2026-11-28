@@ -1,280 +1,329 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "@apollo/client/react";
-import { FiClock, FiAlertCircle, FiCopy, FiPlus, FiX, FiRefreshCw } from "react-icons/fi";
-import { getFriendlyErrorMessage } from "../../../../utils/errorHandler";
-import { GET_PENDING_INVITES_QUERY } from "../../../../graphql/queries/user/userQuery";
-import { GENERATE_INVITE_MUTATIONS } from "../../../../graphql/mutations/autorization/invateMutations";
-import ErrorMessage from "../../../../components/ui/ErrorMessage";
-
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { GET_PENDING_INVITES_QUERY } from '../../../../graphql/queries/user/userQuery';
+import { GENERATE_INVITE_MUTATIONS } from '../../../../graphql/mutations/autorization/invateMutations';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  CopyIcon,
+  PlusIcon,
+  RefreshIcon,
+} from '../../../../components/icons';
+import { Badge, Button, Card, Field, Modal, inputClass, useToast } from '../../../../components/ui';
 
 interface PendingUser {
-    id: string,
-    email: string,
-    isAdmin: boolean,
-    inviteToken: string,
-    inviteExpiresAt: string;
-    createdAt: string;
+  id: string;
+  email: string;
+  isAdmin: boolean;
+  inviteToken: string;
+  inviteExpiresAt: string;
+  createdAt: string;
 }
 
 interface GetPendingInvitesData {
-    pendingInviteUsers: PendingUser[];
+  pendingInviteUsers: PendingUser[];
 }
 
 interface GenerateInviteData {
   generateInvite: string;
 }
 
+function buildInviteLink(tokenOrLink: string): string {
+  if (tokenOrLink.startsWith('http://') || tokenOrLink.startsWith('https://')) {
+    return tokenOrLink;
+  }
+  return `${window.location.origin}/register?token=${tokenOrLink}`;
+}
+
+function formatDate(dateString: string): string {
+  return new Date(dateString).toLocaleDateString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function PendingInviteTab() {
+  const { showToast } = useToast();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [generatedLink, setGeneratedLink] = useState<string | null>(null);
+  const [copiedModalLink, setCopiedModalLink] = useState(false);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
 
-    const [isModalOpen, setIsModalOpen] = useState(false);
+  const { data, loading, error, refetch } = useQuery<GetPendingInvitesData>(
+    GET_PENDING_INVITES_QUERY,
+    { fetchPolicy: 'network-only' },
+  );
 
-    const { data, loading, error, refetch } = useQuery<GetPendingInvitesData>(GET_PENDING_INVITES_QUERY, {
-        fetchPolicy: 'network-only'
-    });
+  const [generateInvite, { loading: inviteLoading, error: inviteError }] =
+    useMutation<GenerateInviteData>(GENERATE_INVITE_MUTATIONS);
 
-    const formatDate = (dateString: string) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('uk-UA', {
-            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        });
-    };
+  const pendingUsers = data?.pendingInviteUsers ?? [];
 
-    const copyToClipboard = (token: string) => {
-        const inviteLink = `${window.location.origin}/register?token=${token}`;
-        navigator.clipboard.writeText(inviteLink);
-        alert("Посилання скопійовано");
+  const handleOpenModal = () => {
+    setEmail('');
+    setIsAdmin(false);
+    setGeneratedLink(null);
+    setCopiedModalLink(false);
+    setIsModalOpen(true);
+  };
 
-    };
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setGeneratedLink(null);
+    setCopiedModalLink(false);
 
-    const [email, setEmail] = useState('');
-    const [isAdmin, setIsAdmin] = useState(false);
-    const [generatedLink, setGeneratelink] = useState<string | null>(null);
+    try {
+      const response = await generateInvite({
+        variables: { email: email.trim(), isAdmin },
+      });
+      const token = response.data?.generateInvite;
+      if (token) {
+        setGeneratedLink(buildInviteLink(token));
+      }
+      await refetch();
+      showToast('Запрошення створено');
+    } catch {
+      // Displayed via inviteError
+    }
+  };
 
-    const [generateInvite, {loading: inviteLoading, error: inviteErorr}] = useMutation<GenerateInviteData>(GENERATE_INVITE_MUTATIONS);
+  const handleCopyLink = async (link: string, rowId?: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      if (rowId) {
+        setCopiedRowId(rowId);
+        window.setTimeout(() => {
+          setCopiedRowId((curr) => (curr === rowId ? null : curr));
+        }, 2000);
+      } else {
+        setCopiedModalLink(true);
+      }
+      showToast('Посилання скопійовано');
+    } catch {
+      showToast('Не вдалося скопіювати посилання в буфер обміну.', 'error');
+    }
+  };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setGeneratelink(null);
+  const handleRegenerate = async (userEmail: string, userIsAdmin: boolean) => {
+    try {
+      const response = await generateInvite({
+        variables: { email: userEmail, isAdmin: userIsAdmin },
+      });
+      const token = response.data?.generateInvite;
+      await refetch();
+      if (token) {
+        await handleCopyLink(buildInviteLink(token));
+      }
+      showToast('Нове посилання створено та скопійовано');
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося перегенерувати посилання.',
+        'error',
+      );
+    }
+  };
 
-        try {
-            const response = await generateInvite({
-                variables: { email, isAdmin }
-            });
-
-            await refetch();
-
-            if (response.data?.generateInvite) {
-                const token = response.data.generateInvite;
-                const link = `${window.location.origin}/register?token=${token}`;
-                setGeneratelink(link);
-                setIsAdmin(false);
-                setEmail('');
-            }
-        } catch (err) {
-            console.error("Помилка генерації запрошення: ", err);
-        }
-    };
-
-    const handleCopy = () => {
-        if (generatedLink) {
-            navigator.clipboard.writeText(generatedLink);
-            alert('Посилання скопійовано в буфер обміну');
-        }
-    };
-
-    const handleRegenerate = async (userEmail: string, userIsAdmin: boolean) => {
-        try {
-            const response = await generateInvite({
-                variables: { email: userEmail, isAdmin: userIsAdmin }
-            });
-
-            await refetch();
-
-            if (response.data?.generateInvite) {
-                const token = response.data.generateInvite;
-                const link = `${window.location.origin}/register?token=${token}`;
-                navigator.clipboard.writeText(link);
-                alert('Нове посилання успішно згенеровано та скопійовано в буфер обміну!');
-            }
-        } catch (err) {
-            alert(getFriendlyErrorMessage(err as any) ?? "Помилка при перегенерації запрошення.");
-        }
-    };
-
-
-    if (loading) return <div className="p-10 text-center">Завантаження...</div>;
-    if (error) return <div className="p-10 text-red-500">{getFriendlyErrorMessage(error)}</div>;
-
+  if (loading && !data) {
     return (
-        <>
-
-            <div className="bg-bg-card rounded-xl shadow-sm border border-gray-100 overflow-hidden mt-6">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
-                    <div className="flex items-center gap-4">
-                        <h2 className="text-xl font-bold text-text-main">Очікують на реєстрацію</h2>
-                        <span className="bg-orange-100 text-orange-700 px-3 py-1 rounded-full text-sm font-medium">
-                            Всього: {data?.pendingInviteUsers.length || 0}
-                        </span>
-                    </div>
-
-                    {/* НОВА КНОПКА ВИКЛИКУ МОДАЛКИ */}
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-hover transition-colors shadow-sm"
-                    >
-                        <FiPlus size={18} />
-                        Запросити
-                    </button>
-                </div>
-
-
-
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="bg-gray-50 text-text-muted text-sm uppercase tracking-wider">
-                                <th className="p-4 font-medium">Email</th>
-                                <th className="p-4 font-medium">Роль</th>
-                                <th className="p-4 font-medium">Дійсний до</th>
-                                <th className="p-4 font-medium text-right">Дії</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {data?.pendingInviteUsers.map((user) => {
-                                const isExpired = new Date(user.inviteExpiresAt) < new Date();
-
-                                return (
-                                    <tr key={user.id} className={`transition-colors ${isExpired ? 'bg-red-50/50' : 'hover:bg-gray-50/50'}`}>
-                                        <td className="p-4 font-medium text-text-main">
-                                            {user.email}
-                                        </td>
-                                        <td className="p-4">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${user.isAdmin ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'
-                                                }`}>
-                                                {user.isAdmin ? 'Admin' : 'User'}
-                                            </span>
-                                        </td>
-                                        <td className="p-4">
-                                            <div className={`flex items-center gap-1.5 text-sm font-medium ${isExpired ? 'text-red-600' : 'text-green-600'}`}>
-                                                {isExpired ? <FiAlertCircle size={16} /> : <FiClock size={16} />}
-                                                {formatDate(user.inviteExpiresAt)}
-                                                {isExpired && <span className="ml-2 text-xs bg-red-100 px-2 py-0.5 rounded-md">Прострочено</span>}
-                                            </div>
-                                        </td>
-                                        <td className="p-4 text-right">
-                                            {isExpired ? (
-                                                <button
-                                                    onClick={() => handleRegenerate(user.email, user.isAdmin)}
-                                                    disabled={inviteLoading}
-                                                    title="Перегенерувати посилання"
-                                                    className="p-2 rounded-md transition-colors text-orange-500 hover:text-orange-700 hover:bg-orange-100 disabled:opacity-50"
-                                                >
-                                                    <FiRefreshCw size={18} className={inviteLoading ? "animate-spin" : ""} />
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={() => copyToClipboard(user.inviteToken)}
-                                                    title="Скопіювати посилання"
-                                                    className="p-2 rounded-md transition-colors text-gray-500 hover:text-primary hover:bg-primary/10"
-                                                >
-                                                    <FiCopy size={18} />
-                                                </button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-
-                            {data?.pendingInviteUsers.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="p-8 text-center text-text-muted">
-                                        Немає користувачів, які очікують на реєстрацію
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* МОДАЛЬНЕ ВІКНО */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative">
-
-                        <button
-                            onClick={() => setIsModalOpen(false)}
-                            className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 hover:bg-gray-100 p-1.5 rounded-lg transition-colors"
-                        >
-                            <FiX size={24} />
-                        </button>
-
-                        {/* Заголовок форми */}
-                        <h3 className="text-xl font-bold text-text-main mb-6">
-                            Відправити запрошення
-                        </h3>
-                        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                            {inviteErorr && <ErrorMessage message={getFriendlyErrorMessage(inviteErorr as any)} />}
-
-                            <div>
-                                <label className="block text-sm font-medium text-text-main mb-1">
-                                    Email користувача:
-                                </label>
-                                <input
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    required
-                                    className="w-full p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-                                />
-                            </div>
-
-                            <div className="flex items-center gap-3 my-2">
-                                <input
-                                    type="checkbox"
-                                    id="isAdmin"
-                                    checked={isAdmin}
-                                    onChange={(e) => setIsAdmin(e.target.checked)}
-                                    className="w-4 h-4 text-primary bg-gray-100 border-gray-300 rounded focus:ring-primary cursor-pointer"
-                                />
-                                <label htmlFor="isAdmin" className="text-sm font-medium text-text-main cursor-pointer select-none">
-                                    Надати права Адміністратора
-                                </label>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={inviteLoading}
-                                className="w-full p-2.5 bg-primary text-white font-semibold rounded-md hover:bg-primary-hover transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {inviteLoading ? 'Генерація...' : 'Створити запрошення'}
-                            </button>
-                        </form>
-
-                        {generatedLink && (
-                            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                                <p className="text-sm font-bold text-text-main mb-3">
-                                    Одноразове посилання створено:
-                                </p>
-                                <input
-                                    type="text"
-                                    readOnly
-                                    value={generatedLink || ''}
-                                    className="w-full p-2.5 mb-3 border border-blue-200 rounded-md bg-white text-gray-700 outline-none"
-                                />
-                                <button
-                                    onClick={handleCopy}
-                                    type="button"
-                                    className="w-full p-2.5 bg-white border border-primary text-primary font-semibold rounded-md hover:bg-primary hover:text-white transition duration-200"
-                                >
-                                    Скопіювати посилання
-                                </button>
-                            </div>
-                        )}
-
-                    </div>
-                </div>
-            )}
-        </>
+      <Card className="p-6 text-sm text-slate-400">
+        Завантаження запрошень...
+      </Card>
     );
+  }
+
+  if (error) {
+    return (
+      <Card className="p-4 text-sm text-red-600">
+        {getFriendlyErrorMessage(error as CustomApolloError) ||
+          'Не вдалося завантажити список запрошень.'}
+      </Card>
+    );
+  }
+
+  const modalErrorMessage = getFriendlyErrorMessage(
+    inviteError as CustomApolloError | undefined,
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-slate-900">Очікують прийняття</h2>
+        <Button variant="primary" size="sm" onClick={handleOpenModal}>
+          <PlusIcon className="w-4 h-4" />
+          <span>Відправити запрошення</span>
+        </Button>
+      </div>
+
+      <Card className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
+            <tr>
+              <th className="text-left font-medium px-4 py-2.5">Email</th>
+              <th className="text-left font-medium px-4 py-2.5">Роль</th>
+              <th className="text-left font-medium px-4 py-2.5">Діє до</th>
+              <th className="text-right font-medium px-4 py-2.5">Дії</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {pendingUsers.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
+                  Немає активних або прострочених запрошень
+                </td>
+              </tr>
+            ) : (
+              pendingUsers.map((invite) => {
+                const isExpired = new Date(invite.inviteExpiresAt).getTime() < Date.now();
+                const link = buildInviteLink(invite.inviteToken);
+                const isRowCopied = copiedRowId === invite.id;
+
+                return (
+                  <tr key={invite.id} className="hover:bg-slate-50/50">
+                    <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                      {invite.email}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <Badge color={invite.isAdmin ? 'blue' : 'slate'}>
+                        {invite.isAdmin ? 'admin' : 'user'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {isExpired ? (
+                        <Badge color="red">Прострочено</Badge>
+                      ) : (
+                        <span className="text-xs text-slate-600">
+                          {formatDate(invite.inviteExpiresAt)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {isExpired ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={inviteLoading}
+                          onClick={() => handleRegenerate(invite.email, invite.isAdmin)}
+                        >
+                          <RefreshIcon className="w-3.5 h-3.5" />
+                          <span>Перегенерувати</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleCopyLink(link, invite.id)}
+                        >
+                          {isRowCopied ? (
+                            <>
+                              <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                              <span className="text-emerald-700">Скопійовано</span>
+                            </>
+                          ) : (
+                            <>
+                              <CopyIcon className="w-3.5 h-3.5" />
+                              <span>Копіювати</span>
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      <Modal
+        isOpen={isModalOpen}
+        title="Відправити запрошення"
+        onClose={() => setIsModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {modalErrorMessage && (
+            <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{modalErrorMessage}</span>
+            </div>
+          )}
+
+          <Field label="Email користувача *">
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@corp.ua"
+              disabled={Boolean(generatedLink)}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Системна роль">
+            <select
+              value={isAdmin ? 'admin' : 'user'}
+              onChange={(e) => setIsAdmin(e.target.value === 'admin')}
+              disabled={Boolean(generatedLink)}
+              className={inputClass}
+            >
+              <option value="user">Користувач</option>
+              <option value="admin">Адміністратор</option>
+            </select>
+          </Field>
+
+          {generatedLink && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-emerald-800">
+                <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Одноразове посилання створено</span>
+              </div>
+              <div className="text-xs text-emerald-700 break-all select-all">
+                {generatedLink}
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleCopyLink(generatedLink)}
+              >
+                {copiedModalLink ? (
+                  <>
+                    <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">Скопійовано</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon className="w-3.5 h-3.5" />
+                    <span>Скопіювати посилання</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Закрити
+            </Button>
+            {!generatedLink && (
+              <Button type="submit" variant="primary" disabled={inviteLoading}>
+                {inviteLoading ? 'Генерація...' : 'Згенерувати'}
+              </Button>
+            )}
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
 }

@@ -1,38 +1,42 @@
-import { icons } from 'lucide-react';
-import { FiUsers, FiMail, FiFolder } from 'react-icons/fi';
+import { FolderIcon, MailIcon, UsersIcon } from '../../../components/icons';
+import type { AdminTabType } from '../AdminPanelPage';
 
 interface AdminSidebarProps {
-  activeTab: string;
-  setActiveTab: (tab: 'users' | 'invites' | 'projects') => void;
+  activeTab: AdminTabType;
+  setActiveTab: (tab: AdminTabType) => void;
 }
 
 export default function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
-  const navItems = [
-    { id: 'users', label: 'Користувачі', icon: FiUsers},
-    { id: 'invites', label: 'Запрошення', icon: FiMail},
-    { id: 'projects', label: 'Проєкти', icon: FiFolder},
+  const navItems: {
+    id: AdminTabType;
+    label: string;
+    Icon: typeof UsersIcon;
+  }[] = [
+    { id: 'users', label: 'Користувачі', Icon: UsersIcon },
+    { id: 'invites', label: 'Запрошення', Icon: MailIcon },
+    { id: 'projects', label: 'Проєкти', Icon: FolderIcon },
   ];
 
   return (
-    <aside className="w-64 bg-bg-card border-r border-gray-200 p-5 hidden md:block">
-      <h2 className="text-lg font-bold text-text-main mb-6 px-2">Панель керування</h2>
-      
-      <nav className="space-y-2">
-        {navItems.map((item) => (
+    <nav className="flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+      {navItems.map(({ id, label, Icon }) => {
+        const active = activeTab === id;
+        return (
           <button
-            key={item.id}
-            onClick={() => setActiveTab(item.id as 'users' | 'invites' | 'projects')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-200 cursor-pointer ${
-              activeTab === item.id
-                ? 'bg-primary text-white shadow-md'
-                : 'text-text-muted hover:bg-gray-50 hover:text-text-main'
+            key={id}
+            type="button"
+            onClick={() => setActiveTab(id)}
+            className={`inline-flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition cursor-pointer ${
+              active
+                ? 'bg-blue-50 text-blue-600'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <item.icon className="w-5 h-5" />
-            {item.label}
+            <Icon className="w-4 h-4 shrink-0" />
+            <span>{label}</span>
           </button>
-        ))}
-      </nav>
-    </aside>
+        );
+      })}
+    </nav>
   );
 }
