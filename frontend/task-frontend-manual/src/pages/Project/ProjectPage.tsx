@@ -1,150 +1,213 @@
-import React, { useState } from "react";
-import { useQuery } from "@apollo/client/react";
-import { gql } from "@apollo/client";
-import { useNavigate } from "react-router-dom";
-import { CreateProjectForm } from "./components/CreateProjectForm";
+import { useMemo, useState } from 'react';
+import { useQuery } from '@apollo/client/react';
+import { Link } from 'react-router-dom';
+import {
+  GET_MY_PROJECTS_DASHBOARD,
+  GET_PROJECTS,
+} from '../../graphql/queries/project/projectQuery';
+import { CalendarIcon, PlusIcon } from '../../components/icons';
+import { Badge, BudgetProgress, Button, Card, Modal } from '../../components/ui';
+import { CreateProjectForm } from './components/CreateProjectForm';
 
-interface Project {
-    id: string;
-    title: string;
-    description?: string | null;
-    budgetCap?: number | null;
-    status: string;
-    ownerId: string;
-    isArchived: boolean;
-    createdAt: string;
-    updatedAt?: string | null;
+interface ProjectItem {
+  id: string;
+  title: string;
+  description?: string | null;
+  budgetCap?: number | null;
+  status: string;
+  isArchived: boolean;
+  createdAt: string;
 }
 
-const GET_PROJECTS = gql`
-  query GetProjects {
-    myProjects {
-      id
-      title
-      description
-      budgetCap
-      status
-      ownerId
-      isArchived
-      createdAt
-      updatedAt
-    }
+interface DashboardProjectSummary {
+  id: string;
+  usedHours: number;
+  budgetHours?: number | null;
+  myRole?: string;
+}
+
+type ProjectFilter = 'all' | 'active' | 'archived';
+
+function getCardBadge(project: ProjectItem, usedHours?: number) {
+  if (project.isArchived || project.status?.toLowerCase() === 'archived') {
+    return <Badge color="slate">Архів</Badge>;
   }
-`;
+  if (project.budgetCap && project.budgetCap > 0 && typeof usedHours === 'number') {
+    const pct = (usedHours / project.budgetCap) * 100;
+    if (pct > 100) return <Badge color="red">Over Budget</Badge>;
+    if (pct >= 80) return <Badge color="amber">At Risk</Badge>;
+    return <Badge color="emerald">On Track</Badge>;
+  }
+  return <Badge color="emerald">Активний</Badge>;
+}
 
-export const ProjectsPage: React.FC = () => {
-    const [showCreateForm, setShowCreateForm] = useState(false);
-    const navigate = useNavigate();
+export function ProjectsPage() {
+  const [filter, setFilter] = useState<ProjectFilter>('all');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-    const { data, loading, error, refetch } = useQuery<{ myProjects: Project[] }>(GET_PROJECTS, {
-        fetchPolicy: "network-only",
-    });
+  const {
+    data: projectsData,
+    loading,
+    error,
+    refetch: refetchProjects,
+  } = useQuery<{ myProjects: ProjectItem[] }>(GET_PROJECTS, {
+    fetchPolicy: 'cache-and-network',
+  });
 
-    const getStatusBadge = (status: string) => {
-        switch (status.toLowerCase()) {
-            case "active":
-                return { color: "bg-green-100 text-green-700", label: "Активний" };
-            case "completed":
-                return { color: "bg-blue-100 text-blue-700", label: "Виконано" };
-            case "archived":
-            case "on_hold":
-                return { color: "bg-gray-100 text-gray-700", label: "В архіві" };
-            default:
-                return { color: "bg-gray-100 text-gray-700", label: status };
-        }
-    };
+  const { data: dashboardData, refetch: refetchDashboard } = useQuery<{
+    myProjectsDashboard: DashboardProjectSummary[];
+  }>(GET_MY_PROJECTS_DASHBOARD, {
+    fetchPolicy: 'cache-and-network',
+  });
 
-    const projects = data?.myProjects ?? [];
+  const dashboardByProjectId = useMemo(() => {
+    const map = new Map<string, DashboardProjectSummary>();
+    for (const item of dashboardData?.myProjectsDashboard ?? []) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [dashboardData]);
 
+  const allProjects = projectsData?.myProjects ?? [];
+
+  const filteredProjects = useMemo(() => {
+    if (filter === 'active') {
+      return allProjects.filter((p) => !p.isArchived);
+    }
+    if (filter === 'archived') {
+      return allProjects.filter((p) => p.isArchived);
+    }
+    return allProjects;
+  }, [allProjects, filter]);
+
+  const handleCreated = async () => {
+    setIsCreateModalOpen(false);
+    await Promise.all([refetchProjects(), refetchDashboard()]);
+  };
+
+  if (loading && !projectsData) {
     return (
-        <div className="container px-4 py-8 mx-auto max-w-7xl">
-            <div className="flex items-center justify-between mb-8">
-                <h1 className="text-3xl font-bold text-gray-900">Мої проєкти</h1>
-                <button
-                    onClick={() => setShowCreateForm(!showCreateForm)}
-                    className={`px-4 py-2 text-white transition-colors rounded-lg ${
-                        showCreateForm
-                            ? "bg-gray-500 hover:bg-gray-600"
-                            : "bg-blue-600 hover:bg-blue-700"
-                    }`}
-                >
-                    {showCreateForm ? "Скасувати" : "+ Створити проєкт"}
-                </button>
-            </div>
-
-            {showCreateForm && (
-                <div className="mb-10">
-                    <CreateProjectForm onCreated={() => {
-                        refetch();
-                        setShowCreateForm(false);
-                    }} />
-                </div>
-            )}
-
-            <h2 className="mb-4 text-xl font-semibold text-gray-700">Активні проєкти</h2>
-
-            {loading && (
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 text-gray-500">
-                    Завантаження проєктів...
-                </div>
-            )}
-
-            {error && (
-                <div className="mb-6 bg-red-50 border border-red-100 text-red-700 p-4 rounded-xl">
-                    Помилка завантаження проєктів.
-                </div>
-            )}
-
-            {!loading && !error && projects.length === 0 && (
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 text-gray-500">
-                    У вас поки немає жодного проєкту.
-                </div>
-            )}
-
-            {!loading && !error && projects.length > 0 && (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {projects.map((project) => {
-                        const badge = getStatusBadge(project.status);
-
-                        return (
-                            <div
-                                key={project.id}
-                                className="p-6 transition-shadow bg-white border border-gray-100 shadow-sm rounded-xl hover:shadow-md"
-                            >
-                                <div
-                                    onClick={() => navigate(`/projects/${project.id}`)}
-                                    className="cursor-pointer"
-                                >
-                                    <div className="flex items-start justify-between mb-4">
-                                        <h3 className="text-xl font-semibold text-gray-800">{project.title}</h3>
-                                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${badge.color}`}>
-                                            {badge.label}
-                                        </span>
-                                    </div>
-
-                                    <p className="mb-4 text-sm text-gray-600 line-clamp-2">
-                                        {project.description?.trim()
-                                            ? project.description
-                                            : "Опис проєкту відсутній."}
-                                    </p>
-
-                                    <div className="flex items-center justify-between text-sm text-gray-500 border-t pt-4 border-gray-50">
-                                        <span>
-                                            Бюджет:{" "}
-                                            {project.budgetCap != null
-                                                ? `${project.budgetCap} год`
-                                                : "Не вказано"}
-                                        </span>
-                                        <span className="font-medium text-blue-600 hover:text-blue-800">
-                                            Відкрити →
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
+      <div className="space-y-5">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-semibold text-slate-900">Проєкти</h1>
         </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Card key={index} className="p-4 h-40 animate-pulse">
+              <div className="h-4 w-36 bg-slate-200 rounded" />
+              <div className="h-3 w-full bg-slate-100 rounded mt-3" />
+            </Card>
+          ))}
+        </div>
+      </div>
     );
-};
+  }
+
+  if (error && !projectsData) {
+    return (
+      <Card className="p-6 text-center text-sm text-red-600">
+        Помилка завантаження проєктів: {error.message}
+      </Card>
+    );
+  }
+
+  const tabs: { key: ProjectFilter; label: string }[] = [
+    { key: 'all', label: 'Усі' },
+    { key: 'active', label: 'Активні' },
+    { key: 'archived', label: 'Архівні' },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold text-slate-900">Проєкти</h1>
+        <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>
+          <PlusIcon className="w-4 h-4" />
+          <span>Створити проєкт</span>
+        </Button>
+      </div>
+
+      <div className="inline-flex bg-slate-100/80 rounded-xl p-1 text-sm">
+        {tabs.map((tab) => {
+          const active = filter === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilter(tab.key)}
+              className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                active
+                  ? 'bg-white shadow-sm font-medium text-slate-900'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {filteredProjects.length === 0 ? (
+        <Card className="p-10 text-center text-sm text-slate-500">
+          {filter === 'archived'
+            ? 'Немає архівних проєктів.'
+            : filter === 'active'
+            ? 'Немає активних проєктів.'
+            : 'Проєктів поки що немає. Створіть перший проєкт.'}
+        </Card>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredProjects.map((project) => {
+            const summary = dashboardByProjectId.get(project.id);
+            const usedHours = summary?.usedHours ?? 0;
+
+            return (
+              <Link key={project.id} to={`/projects/${project.id}`} className="block group">
+                <Card className="p-4 h-full flex flex-col gap-3 hover:border-blue-300 hover:shadow-md transition">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-semibold text-slate-900 leading-snug group-hover:text-blue-600 transition">
+                      {project.title}
+                    </h2>
+                    {getCardBadge(project, summary?.usedHours)}
+                  </div>
+
+                  {project.description ? (
+                    <p className="text-sm text-slate-500 line-clamp-2">{project.description}</p>
+                  ) : (
+                    <p className="text-sm text-slate-400 italic">Без опису</p>
+                  )}
+
+                  <BudgetProgress
+                    usedHours={usedHours}
+                    budgetHours={project.budgetCap}
+                  />
+
+                  <div className="flex items-center justify-between mt-auto pt-1 text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
+                      Створено {new Date(project.createdAt).toLocaleDateString('uk-UA')}
+                    </span>
+                    {summary?.myRole && <Badge color="blue">{summary.myRole}</Badge>}
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        isOpen={isCreateModalOpen}
+        title="Новий проєкт"
+        onClose={() => setIsCreateModalOpen(false)}
+      >
+        <CreateProjectForm
+          onCreated={handleCreated}
+          onCancel={() => setIsCreateModalOpen(false)}
+        />
+      </Modal>
+    </div>
+  );
+}
+
+export default ProjectsPage;
