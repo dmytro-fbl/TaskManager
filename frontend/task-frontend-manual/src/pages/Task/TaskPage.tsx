@@ -45,6 +45,7 @@ interface ProjectStatus {
 
 interface ProjectMembership {
   userId: string;
+  projectRole?: string;
   user: {
     id: string;
     name: string;
@@ -133,11 +134,15 @@ export function TaskDetailsPage() {
 
   const currentUserId = meQuery.data?.me?.id;
   const isAdmin = meQuery.data?.me?.isAdmin ?? false;
-  const isMember = memberships.some((m) => m.userId === currentUserId);
+  const currentMembership = memberships.find((m) => m.userId === currentUserId);
+  const isMember = Boolean(currentMembership);
   const isProjectArchived =
     Boolean(projectQuery.data?.project?.isArchived) ||
     projectQuery.data?.project?.status?.toLowerCase() === 'archived';
   const canEditTask = Boolean((isAdmin || isMember) && !isProjectArchived);
+  const canManageAssignees = Boolean(
+    (isAdmin || currentMembership?.projectRole === 'manager') && !isProjectArchived,
+  );
 
   if (projectQuery.loading && !projectQuery.data) {
     return (
@@ -297,7 +302,7 @@ export function TaskDetailsPage() {
             assignments={assignments}
             memberships={memberships}
             roles={roles}
-            canEditTask={canEditTask}
+            canEditTask={canManageAssignees}
             onUpdated={async () => {
               await assignmentsQuery.refetch();
             }}

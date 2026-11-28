@@ -122,6 +122,7 @@ export const GET_PROJECT_DETAILS_FOR_TASK = gql`
         }
         projectMemberships(projectId: $projectId) { 
             userId
+            projectRole
             user {
                 id 
                 name 

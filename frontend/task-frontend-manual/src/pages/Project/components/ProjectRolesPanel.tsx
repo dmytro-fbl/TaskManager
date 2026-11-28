@@ -31,6 +31,7 @@ export function ProjectRolesPanel({
   const [newRoleName, setNewRoleName] = useState('');
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [editingRoleName, setEditingRoleName] = useState('');
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   const { data, loading } = useQuery<{ projectRoles: ProjectRole[] }>(GET_PROJECT_ROLES, {
     variables: { projectId },
@@ -54,6 +55,7 @@ export function ProjectRolesPanel({
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
+    setRoleError(null);
     const trimmed = newRoleName.trim();
     if (!trimmed || disabled) return;
 
@@ -62,20 +64,21 @@ export function ProjectRolesPanel({
       setNewRoleName('');
       showToast('Роль створено');
     } catch (err) {
-      showToast(
+      setRoleError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося створити роль.',
-        'error',
       );
     }
   };
 
   const handleStartEdit = (role: ProjectRole) => {
     if (disabled) return;
+    setRoleError(null);
     setEditingRoleId(role.id);
     setEditingRoleName(role.name);
   };
 
   const handleSaveEdit = async (roleId: string) => {
+    setRoleError(null);
     const trimmed = editingRoleName.trim();
     if (!trimmed) return;
 
@@ -85,15 +88,15 @@ export function ProjectRolesPanel({
       setEditingRoleName('');
       showToast('Роль перейменовано');
     } catch (err) {
-      showToast(
+      setRoleError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося оновити роль.',
-        'error',
       );
     }
   };
 
   const handleDelete = async (roleId: string) => {
     if (disabled) return;
+    setRoleError(null);
 
     try {
       await deleteRole({ variables: { projectId, roleId } });
@@ -102,9 +105,8 @@ export function ProjectRolesPanel({
       }
       showToast('Роль видалено');
     } catch (err) {
-      showToast(
+      setRoleError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити роль.',
-        'error',
       );
     }
   };
@@ -117,6 +119,12 @@ export function ProjectRolesPanel({
           Використовуються як спеціалізації учасників у проєкті та завданнях
         </p>
       </div>
+
+      {roleError && (
+        <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+          {roleError}
+        </div>
+      )}
 
       {loading && !data ? (
         <div className="h-8 w-48 bg-slate-100 rounded animate-pulse" />

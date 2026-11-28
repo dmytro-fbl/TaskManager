@@ -61,6 +61,7 @@ export function TaskAssignmentsCard({
 }: TaskAssignmentsCardProps) {
   const { showToast } = useToast();
 
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState('');
@@ -83,16 +84,18 @@ export function TaskAssignmentsCard({
 
   const handleAssignSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    setActionError(null);
+
     const h = parseNonNegativeInt(selectedHours);
     const m = parseNonNegativeInt(selectedMinutes);
     if (!selectedUserId || Number.isNaN(h) || Number.isNaN(m) || m > 59) {
-      showToast('Оберіть учасника та вкажіть коректні години і хвилини (0–59).', 'error');
+      setActionError('Оберіть учасника та вкажіть коректні години і хвилини (0–59).');
       return;
     }
 
     const totalDecimal = hoursAndMinutesToDecimal(h, m);
     if (totalDecimal <= 0) {
-      showToast('Оцінка часу має бути більшою за 0 хвилин.', 'error');
+      setActionError('Оцінка часу має бути більшою за 0 хвилин.');
       return;
     }
 
@@ -113,15 +116,15 @@ export function TaskAssignmentsCard({
       await onUpdated();
       showToast('Учасника додано до завдання');
     } catch (err) {
-      showToast(
+      setActionError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося додати учасника.',
-        'error',
       );
     }
   };
 
   const handleStartEdit = (assignment: TaskAssignmentItem) => {
     const { hours, minutes } = decimalToHoursAndMinutes(assignment.estimatedHours);
+    setActionError(null);
     setEditingUserId(assignment.userId);
     setEditRoleId(assignment.roleId || '');
     setEditHours(String(hours));
@@ -129,16 +132,17 @@ export function TaskAssignmentsCard({
   };
 
   const handleSaveEdit = async (userId: string) => {
+    setActionError(null);
     const h = parseNonNegativeInt(editHours);
     const m = parseNonNegativeInt(editMinutes);
     if (Number.isNaN(h) || Number.isNaN(m) || m > 59) {
-      showToast('Вкажіть цілі години та хвилини (0–59).', 'error');
+      setActionError('Вкажіть цілі години та хвилини (0–59).');
       return;
     }
 
     const totalDecimal = hoursAndMinutesToDecimal(h, m);
     if (totalDecimal <= 0) {
-      showToast('Оцінка часу має бути більшою за 0 хвилин.', 'error');
+      setActionError('Оцінка часу має бути більшою за 0 хвилин.');
       return;
     }
 
@@ -155,14 +159,14 @@ export function TaskAssignmentsCard({
       await onUpdated();
       showToast('Призначення оновлено');
     } catch (err) {
-      showToast(
+      setActionError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося оновити призначення.',
-        'error',
       );
     }
   };
 
   const handleRemove = async (userId: string) => {
+    setActionError(null);
     try {
       await removeUser({ variables: { taskId, userId } });
       if (editingUserId === userId) {
@@ -171,9 +175,8 @@ export function TaskAssignmentsCard({
       await onUpdated();
       showToast('Учасника знято із завдання');
     } catch (err) {
-      showToast(
+      setActionError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити учасника.',
-        'error',
       );
     }
   };
@@ -181,6 +184,12 @@ export function TaskAssignmentsCard({
   return (
     <Card className="p-4">
       <h3 className="font-semibold text-sm text-slate-900 mb-3">Команда завдання</h3>
+
+      {actionError && (
+        <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+          {actionError}
+        </div>
+      )}
 
       {assignments.length === 0 ? (
         <p className="text-xs text-slate-400">Виконавців ще не призначено.</p>
@@ -240,7 +249,10 @@ export function TaskAssignmentsCard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingUserId(null)}
+                    onClick={() => {
+                      setActionError(null);
+                      setEditingUserId(null);
+                    }}
                     aria-label="Скасувати"
                     className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg cursor-pointer"
                   >
@@ -301,7 +313,10 @@ export function TaskAssignmentsCard({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => setIsAdding(true)}
+              onClick={() => {
+                setActionError(null);
+                setIsAdding(true);
+              }}
               className="w-full"
             >
               <PlusIcon className="w-3.5 h-3.5" />
@@ -368,7 +383,10 @@ export function TaskAssignmentsCard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setIsAdding(false)}
+                  onClick={() => {
+                    setActionError(null);
+                    setIsAdding(false);
+                  }}
                 >
                   Скасувати
                 </Button>

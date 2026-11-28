@@ -16,11 +16,13 @@ export function AddUserToProjectForm({
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [projectRole, setProjectRole] = useState('contributor');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [addUser, { loading }] = useMutation(ADD_USER_TO_PROJECT);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    setFormError(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return;
 
@@ -37,15 +39,20 @@ export function AddUserToProjectForm({
       showToast('Учасника додано до проєкту');
       onUserAdded?.();
     } catch (err) {
-      showToast(
+      setFormError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося додати користувача.',
-        'error',
       );
     }
   };
 
   return (
-    <Card className="p-4">
+    <Card className="p-4 space-y-3">
+      {formError && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+          {formError}
+        </div>
+      )}
+
       <form
         onSubmit={handleSubmit}
         className="flex flex-col sm:flex-row sm:items-end gap-3"

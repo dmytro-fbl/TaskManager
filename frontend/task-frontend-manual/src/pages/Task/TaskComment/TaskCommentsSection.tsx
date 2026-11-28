@@ -81,6 +81,7 @@ export function TaskCommentsSection({
   const [revealedDeletedIds, setRevealedDeletedIds] = useState<string[]>([]);
   const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
   const [commentToDelete, setCommentToDelete] = useState<TaskComment | null>(null);
+  const [commentError, setCommentError] = useState<string | null>(null);
 
   const { data, loading, refetch } = useQuery<{ taskComments: TaskComment[] }>(
     GET_TASK_COMMENTS,
@@ -130,6 +131,7 @@ export function TaskCommentsSection({
 
   const handleSend = async (event: FormEvent) => {
     event.preventDefault();
+    setCommentError(null);
     if (!newComment.trim()) return;
 
     try {
@@ -147,14 +149,14 @@ export function TaskCommentsSection({
       await refetch();
       showToast('Коментар додано');
     } catch (err) {
-      showToast(
+      setCommentError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося додати коментар.',
-        'error',
       );
     }
   };
 
   const handleSaveEdit = async (commentId: string) => {
+    setCommentError(null);
     if (!editBody.trim()) return;
     try {
       await updateComment({
@@ -171,15 +173,15 @@ export function TaskCommentsSection({
       await refetch();
       showToast('Коментар оновлено');
     } catch (err) {
-      showToast(
+      setCommentError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося оновити коментар.',
-        'error',
       );
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!commentToDelete) return;
+    setCommentError(null);
     try {
       await deleteComment({
         variables: { input: { commentId: commentToDelete.id } },
@@ -190,9 +192,8 @@ export function TaskCommentsSection({
       await refetch();
       showToast('Коментар видалено');
     } catch (err) {
-      showToast(
+      setCommentError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити коментар.',
-        'error',
       );
     }
   };
@@ -220,6 +221,12 @@ export function TaskCommentsSection({
           <h2 className="font-semibold text-slate-900">Обговорення</h2>
           <span className="text-xs text-slate-400">({comments.length})</span>
         </div>
+
+        {commentError && (
+          <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+            {commentError}
+          </div>
+        )}
 
         {loading && !data ? (
           <p className="py-4 text-sm text-slate-400">Завантаження обговорення...</p>
