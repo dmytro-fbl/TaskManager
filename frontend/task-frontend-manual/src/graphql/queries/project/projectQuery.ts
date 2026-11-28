@@ -46,6 +46,7 @@ export const GET_PROJECT_DETAILS = gql`
       budgetCap
       deadline
       status
+      ownerId
       isArchived
       createdAt
     }
@@ -121,6 +122,7 @@ export const GET_PROJECT_DETAILS_FOR_TASK = gql`
         }
         projectMemberships(projectId: $projectId) { 
             userId
+            projectRole
             user {
                 id 
                 name 

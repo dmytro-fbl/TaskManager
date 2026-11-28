@@ -1,272 +1,304 @@
-import React, { forwardRef, useImperativeHandle, useState } from "react";
-import { useQuery, useMutation } from "@apollo/client/react";
-import { gql } from "@apollo/client";
-import { getFriendlyErrorMessage } from "../../../utils/errorHandler";
-import ErrorMessage from "../../../components/ui/ErrorMessage";
-
-import { UPDATE_PROJECT_MEMBER_ROLE } from "../../../graphql/mutations/project/projectRoleMutations";
-import { REMOVE_PROJECT_MEMBER } from "../../../graphql/mutations/project/projectMutation";
-
-import { GET_ME_QUERY } from "../../../graphql/queries/autorization/autorizationQueries";
-import { GET_PROJECT_MEMBERSHIPS } from "../../../graphql/queries/project/projectQuery";
+import { forwardRef, useImperativeHandle, useState } from 'react';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { UPDATE_PROJECT_MEMBER_ROLE } from '../../../graphql/mutations/project/projectRoleMutations';
+import { REMOVE_PROJECT_MEMBER } from '../../../graphql/mutations/project/projectMutation';
+import { GET_ME_QUERY } from '../../../graphql/queries/autorization/autorizationQueries';
+import {
+  GET_PROJECT_MEMBERSHIPS,
+  GET_PROJECT_ROLES,
+} from '../../../graphql/queries/project/projectQuery';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
+import type { GetMeData } from '../../../components/layout/Header';
+import { Badge, Button, Card, Modal, compactSelectClass, useToast } from '../../../components/ui';
+import type { ProjectRole } from './ProjectRolesPanel';
 
 interface ProjectMembership {
+  id: string;
+  projectId: string;
+  userId: string;
+  projectRole: string;
+  roleLabelId?: string | null;
+  joinedAt: string;
+  user: {
     id: string;
-    projectId: string;
-    userId: string;
-    projectRole: string;
-    roleLabelId?: string | null;
-    joinedAt: string;
-    user: {
-        id: string;
-        name: string;
-        email: string;
-        isAdmin: boolean;
-    };
+    name: string;
+    email: string;
+    isAdmin: boolean;
+  };
 }
-
-interface GetMeData {
-    me: {
-        id: string;
-        name: string;
-        isAdmin: boolean;
-    } | null;
-}
-
-
 
 interface ProjectMembersTableProps {
-    projectId: string;
-    isArchived?: boolean; 
+  projectId: string;
+  isArchived?: boolean;
 }
 
-export const ProjectMembersTable = forwardRef<{ refetchMembers: () => void }, ProjectMembersTableProps>(
-    ({ projectId, isArchived = false }, ref) => {
+export const ProjectMembersTable = forwardRef<
+  { refetchMembers: () => void },
+  ProjectMembersTableProps
+>(({ projectId, isArchived = false }, ref) => {
+  const { showToast } = useToast();
+  const [memberToRemove, setMemberToRemove] = useState<ProjectMembership | null>(null);
 
-        const [actionError, setActionError] = useState<string | null>(null);
-        const {
-            data,
-            loading,
-            error,
-            refetch,
-        } = useQuery<{ projectMemberships: ProjectMembership[] }>(GET_PROJECT_MEMBERSHIPS, {
-            variables: { projectId },
-            fetchPolicy: "network-only",
-        });
+  const { data, loading, error, refetch } = useQuery<{
+    projectMemberships: ProjectMembership[];
+  }>(GET_PROJECT_MEMBERSHIPS, {
+    variables: { projectId },
+    fetchPolicy: 'network-only',
+  });
 
-        useImperativeHandle(ref, () => ({
-            refetchMembers: () => {
-                refetch();
-            }
-        }));
+  const { data: rolesData } = useQuery<{ projectRoles: ProjectRole[] }>(
+    GET_PROJECT_ROLES,
+    {
+      variables: { projectId },
+      fetchPolicy: 'cache-and-network',
+    },
+  );
 
-        const { data: meData } = useQuery<GetMeData>(GET_ME_QUERY, {
-            fetchPolicy: "network-only",
-        });
+  useImperativeHandle(ref, () => ({
+    refetchMembers: () => {
+      refetch();
+    },
+  }));
 
-        const [updateRole, { loading: updating }] = useMutation(UPDATE_PROJECT_MEMBER_ROLE);
-        const [removeMember, { loading: removing }] = useMutation(REMOVE_PROJECT_MEMBER);
+  const { data: meData } = useQuery<GetMeData>(GET_ME_QUERY);
 
-        const memberships = data?.projectMemberships ?? [];
-        const currentUserId = meData?.me?.id ?? null;
-        const isAdmin = meData?.me?.isAdmin ?? false;
+  const [updateRole, { loading: updating }] = useMutation(UPDATE_PROJECT_MEMBER_ROLE);
+  const [removeMember, { loading: removing }] = useMutation(REMOVE_PROJECT_MEMBER);
 
-        const currentUserMembership = memberships.find((m) => m.userId === currentUserId);
-        const canManageRoles = isAdmin || currentUserMembership?.projectRole === "manager";
+  const memberships = data?.projectMemberships ?? [];
+  const roles = rolesData?.projectRoles ?? [];
+  const currentUserId = meData?.me?.id ?? null;
+  const isAdmin = meData?.me?.isAdmin ?? false;
 
-        const handleChangeRole = async (membership: ProjectMembership, newRole: string) => {
-            if (newRole === membership.projectRole) return;
-            setActionError(null);
+  const currentUserMembership = memberships.find((m) => m.userId === currentUserId);
+  const canManageRoles =
+    !isArchived && (isAdmin || currentUserMembership?.projectRole === 'manager');
 
-            if (!canManageRoles) {
-                alert("Лише менеджер або адміністратор може змінювати ролі учасників.");
-                return;
-            }
+  const getRoleLabelName = (roleLabelId?: string | null) => {
+    if (!roleLabelId) return null;
+    return roles.find((r) => r.id === roleLabelId)?.name ?? null;
+  };
 
-            if (membership.userId === currentUserId) {
-                alert("Ви не можете змінювати власну роль у проєкті.");
-                return;
-            }
-
-            if (!window.confirm(`Змінити роль користувача ${membership.user.email} на '${newRole}'?`)) {
-                return;
-            }
-
-            try {
-                await updateRole({
-                    variables: {
-                        projectId,
-                        userId: membership.userId,
-                        projectRole: newRole,
-                        roleLabelId: membership.roleLabelId ?? null,
-                    },
-                });
-
-                await refetch();
-            } catch (err: any) {
-                alert(getFriendlyErrorMessage(err));
-            }
-        };
-
-        const handleRemoveMember = async (membership: ProjectMembership) => {
-            setActionError(null);
-            if (!canManageRoles) {
-                setActionError("Лише менеджер або адміністратор може видаляти учасників.");
-                return;
-            }
-
-            if (membership.userId === currentUserId) {
-                setActionError("Ви не можете видалити самі себе з проєкту.");
-                return;
-            }
-
-            if (!window.confirm(`Ви впевнені, що хочете видалити ${membership.user.name} (${membership.user.email}) з проєкту?`)) {
-                return;
-            }
-
-            try {
-                await removeMember({
-                    variables: {
-                        projectId,
-                        memberUserId: membership.userId,
-                    },
-                });
-
-                await refetch();
-            } catch (err: any) {
-                setActionError(getFriendlyErrorMessage(err));
-            }
-        };
-
-        if (loading) {
-            return (
-                <div className="bg-bg-card p-6 rounded-xl shadow-sm border border-gray-100">
-                    <div className="animate-spin rounded-full h-10 w-10 border-4 border-gray-200 border-t-primary mx-auto"></div>
-                </div>
-            );
-        }
-
-        if (error) {
-            return (
-                <div className="bg-bg-card p-6 rounded-xl shadow-sm border border-gray-100">
-                    <ErrorMessage message={getFriendlyErrorMessage(error as any) ?? "Помилка завантаження учасників"} />
-                </div>
-            );
-        }
-
-        return (
-            <div className="bg-bg-card rounded-xl shadow-sm border border-gray-100 mt-8">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
-                    <h2 className="text-xl font-bold text-text-main">Учасники проєкту</h2>
-                    <span className="bg-gray-100 text-text-muted px-3 py-1 rounded-full text-sm font-medium">
-                        Всього: {memberships.length}
-                    </span>
-                </div>
-
-                {actionError && (
-                    <div className="px-6 py-3 bg-red-50 border-b border-red-100 text-sm text-red-700 flex justify-between items-center">
-                        <span>{actionError}</span>
-                        <button 
-                            onClick={() => setActionError(null)} 
-                            className="text-red-400 hover:text-red-700 transition-colors font-bold ml-4"
-                            title="Сховати"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                )}
-
-                {!canManageRoles && !isArchived && memberships.length > 0 && (
-                    <div className="px-6 py-3 bg-yellow-50 border-b border-yellow-100 text-sm text-yellow-800">
-                        Лише менеджер може змінювати ролі та склад учасників.
-                    </div>
-                )}
-
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="bg-gray-50 text-text-muted text-sm uppercase tracking-wider">
-                                <th className="p-4 font-medium">Імʼя</th>
-                                <th className="p-4 font-medium">Email</th>
-                                <th className="p-4 font-medium">Роль</th>
-                                <th className="p-4 font-medium">Приєднаний</th>
-                                <th className="p-4 font-medium text-center">Дії</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {memberships.map((m) => {
-                                const isSelf = m.userId === currentUserId;
-                                const isDisabled = updating || removing || !canManageRoles || isSelf || isArchived;
-
-                                return (
-                                    <tr key={m.id} className="hover:bg-gray-50/50 transition-colors">
-                                        <td className="p-4 font-medium text-text-main">
-                                            <div className="flex items-center gap-2">
-                                                <span>{m.user.name}</span>
-                                                {isSelf && (
-                                                    <span className="px-2 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
-                                                        Ви
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-
-                                        <td className="p-4 text-text-muted">{m.user.email}</td>
-
-                                        <td className="p-4">
-                                            <div className="flex flex-col gap-1">
-                                                <select
-                                                    value={m.projectRole}
-                                                    onChange={(e) => handleChangeRole(m, e.target.value)}
-                                                    disabled={isDisabled}
-                                                    className={`px-3 py-1 border rounded-lg text-sm ${isDisabled
-                                                            ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                                            : "bg-white text-text-main border-gray-300"
-                                                        }`}
-                                                >
-                                                    <option value="manager">Менеджер</option>
-                                                    <option value="contributor">Виконавець</option>
-                                                </select>
-
-                                                {isSelf && !isArchived && (
-                                                    <span className="text-xs text-gray-500">
-                                                        Ви не можете змінювати власну роль
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-
-                                        <td className="p-4 text-sm text-text-muted">
-                                            {new Date(m.joinedAt).toLocaleString("uk-UA")}
-                                        </td>
-
-                                        <td className="p-4 text-center">
-                                            <button
-                                                onClick={() => handleRemoveMember(m)}
-                                                disabled={isDisabled}
-                                                className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${isDisabled
-                                                        ? "text-gray-300 bg-transparent cursor-not-allowed"
-                                                        : "text-red-600 bg-red-50 hover:bg-red-100"
-                                                    }`}
-                                            >
-                                                Видалити
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-
-                            {memberships.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} className="p-8 text-center text-text-muted">
-                                        Учасників ще немає
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        );
+  const handleChangeSystemRole = async (membership: ProjectMembership, newRole: string) => {
+    if (newRole === membership.projectRole) return;
+    if (!canManageRoles) {
+      showToast('Лише менеджер або адміністратор може змінювати ролі учасників.', 'error');
+      return;
     }
-);
+    if (membership.userId === currentUserId) {
+      showToast('Ви не можете змінювати власну роль у проєкті.', 'error');
+      return;
+    }
+
+    try {
+      await updateRole({
+        variables: {
+          projectId,
+          userId: membership.userId,
+          projectRole: newRole,
+          roleLabelId: membership.roleLabelId ?? null,
+        },
+      });
+      await refetch();
+      showToast('Системну роль оновлено');
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося оновити роль.',
+        'error',
+      );
+    }
+  };
+
+  const handleChangeCustomRole = async (
+    membership: ProjectMembership,
+    newRoleLabelId: string,
+  ) => {
+    if (!canManageRoles) return;
+
+    try {
+      await updateRole({
+        variables: {
+          projectId,
+          userId: membership.userId,
+          projectRole: membership.projectRole,
+          roleLabelId: newRoleLabelId || null,
+        },
+      });
+      await refetch();
+      showToast('Спеціалізацію учасника оновлено');
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося змінити кастомну роль.',
+        'error',
+      );
+    }
+  };
+
+  const handleConfirmRemove = async () => {
+    if (!memberToRemove) return;
+    try {
+      await removeMember({
+        variables: {
+          projectId,
+          memberUserId: memberToRemove.userId,
+        },
+      });
+      setMemberToRemove(null);
+      await refetch();
+      showToast('Учасника видалено з проєкту');
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити учасника.',
+        'error',
+      );
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <Card className="p-6 text-sm text-slate-400">
+        Завантаження списку учасників...
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="p-4 text-sm text-red-600">
+        {getFriendlyErrorMessage(error as CustomApolloError) ||
+          'Не вдалося завантажити учасників проєкту.'}
+      </Card>
+    );
+  }
+
+  if (memberships.length === 0) {
+    return (
+      <Card className="p-8 text-center text-sm text-slate-500">
+        У проєкті поки що немає учасників.
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
+            <tr>
+              <th className="text-left font-medium px-4 py-2.5">Ім&apos;я</th>
+              <th className="text-left font-medium px-4 py-2.5">Email</th>
+              <th className="text-left font-medium px-4 py-2.5">Роль у проєкті</th>
+              <th className="text-left font-medium px-4 py-2.5">Кастомна роль</th>
+              <th className="text-right font-medium px-4 py-2.5">Дії</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {memberships.map((membership) => {
+              const isSelf = membership.userId === currentUserId;
+              const roleLabel = getRoleLabelName(membership.roleLabelId);
+
+              return (
+                <tr key={membership.id} className="hover:bg-slate-50/50">
+                  <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                    {membership.user.name}
+                    {isSelf && (
+                      <span className="ml-1.5 text-xs font-normal text-slate-400">(ви)</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                    {membership.user.email}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {canManageRoles && !isSelf ? (
+                      <select
+                        disabled={updating}
+                        value={membership.projectRole}
+                        onChange={(e) => handleChangeSystemRole(membership, e.target.value)}
+                        className={compactSelectClass}
+                      >
+                        <option value="manager">manager</option>
+                        <option value="contributor">contributor</option>
+                      </select>
+                    ) : (
+                      <Badge color={membership.projectRole === 'manager' ? 'blue' : 'slate'}>
+                        {membership.projectRole}
+                      </Badge>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {canManageRoles ? (
+                      <select
+                        disabled={updating}
+                        value={membership.roleLabelId ?? ''}
+                        onChange={(e) => handleChangeCustomRole(membership, e.target.value)}
+                        className={compactSelectClass}
+                      >
+                        <option value="">Без ролі</option>
+                        {roles.map((role) => (
+                          <option key={role.id} value={role.id}>
+                            {role.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : roleLabel ? (
+                      <Badge color="blue">{roleLabel}</Badge>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    {canManageRoles && !isSelf ? (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={removing}
+                        onClick={() => setMemberToRemove(membership)}
+                      >
+                        Видалити
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-slate-300">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+
+      <Modal
+        isOpen={Boolean(memberToRemove)}
+        title="Видалення учасника"
+        onClose={() => setMemberToRemove(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Ви впевнені, що хочете видалити користувача{' '}
+            <strong className="text-slate-900">{memberToRemove?.user.name}</strong> (
+            {memberToRemove?.user.email}) із проєкту?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setMemberToRemove(null)}
+              disabled={removing}
+            >
+              Скасувати
+            </Button>
+            <Button
+              variant="danger"
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={handleConfirmRemove}
+              disabled={removing}
+            >
+              {removing ? 'Видалення...' : 'Видалити'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+});
+
+ProjectMembersTable.displayName = 'ProjectMembersTable';

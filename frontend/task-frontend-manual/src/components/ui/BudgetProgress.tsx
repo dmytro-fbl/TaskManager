@@ -1,41 +1,78 @@
-type BudgetProgressProps = {
-    usedHours: number;
-    budgetHours?: number | null;
-};
+import { formatHoursMinutes } from '../../utils/timeFormat';
 
-export function BudgetProgress({ usedHours, budgetHours }: BudgetProgressProps) {
-    if (budgetHours == null || budgetHours <= 0) {
-        return (
-            <div className="text-sm text-text-muted">
-                Бюджет не вказано
-            </div>
-        );
-    }
+interface BudgetProgressProps {
+  usedHours: number;
+  budgetHours?: number | null;
+  hideLabels?: boolean;
+}
 
-    const percent = (usedHours / budgetHours) * 100;
-    const clampedPercent = Math.min(100, Math.max(0, percent));
+export function ProgressBar({
+  percentage,
+  color,
+}: {
+  percentage: number;
+  color?: 'emerald' | 'amber' | 'red' | 'blue';
+}) {
+  const resolvedColor =
+    color ?? (percentage > 100 ? 'red' : percentage >= 80 ? 'amber' : 'emerald');
 
-    let colorClass = "bg-green-500";
+  const barColorClasses = {
+    emerald: 'bg-emerald-500',
+    amber: 'bg-amber-500',
+    red: 'bg-red-500',
+    blue: 'bg-blue-600',
+  };
 
-    if (percent > 100) {
-        colorClass = "bg-red-500";
-    } else if (percent >= 80) {
-        colorClass = "bg-yellow-500";
-    }
+  return (
+    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+      <div
+        className={`h-full rounded-full transition-all duration-300 ${barColorClasses[resolvedColor]}`}
+        style={{ width: `${Math.min(Math.max(percentage, 0), 100)}%` }}
+      />
+    </div>
+  );
+}
 
+export function BudgetProgress({
+  usedHours,
+  budgetHours,
+  hideLabels = false,
+}: BudgetProgressProps) {
+  const safeBudget = budgetHours && budgetHours > 0 ? budgetHours : 0;
+  const percentage = safeBudget > 0 ? Math.round((usedHours / safeBudget) * 100) : 0;
+
+  const textColor =
+    percentage > 100
+      ? 'text-red-600'
+      : percentage >= 80
+      ? 'text-amber-600'
+      : 'text-emerald-600';
+
+  if (safeBudget === 0) {
     return (
-        <div className="w-full">
-            <div className="flex justify-between text-xs text-text-muted mb-1">
-                <span>Використано: {usedHours.toFixed(1)} год</span>
-                <span>Бюджет: {budgetHours.toFixed(1)} год ({percent.toFixed(1)}%)</span>
-            </div>
-
-            <div className="h-2 w-full bg-gray-200 rounded-full overflow-hidden">
-                <div
-                    className={`h-full ${colorClass} transition-all`}
-                    style={{ width: `${clampedPercent}%` }}
-                />
-            </div>
-        </div>
+      <div className="w-full">
+        {!hideLabels && (
+          <div className="flex justify-between gap-2 text-xs text-slate-500 mb-1">
+            <span>{formatHoursMinutes(usedHours)}</span>
+            <span className="text-slate-400">Без ліміту</span>
+          </div>
+        )}
+        <ProgressBar percentage={0} color="blue" />
+      </div>
     );
+  }
+
+  return (
+    <div className="w-full">
+      {!hideLabels && (
+        <div className="flex justify-between gap-2 text-xs text-slate-500 mb-1">
+          <span className="truncate">
+            {formatHoursMinutes(usedHours)} / {formatHoursMinutes(safeBudget)}
+          </span>
+          <span className={`font-medium shrink-0 ${textColor}`}>{percentage}%</span>
+        </div>
+      )}
+      <ProgressBar percentage={percentage} />
+    </div>
+  );
 }

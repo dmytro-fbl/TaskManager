@@ -190,5 +190,18 @@ namespace TaskManager.API.Repositories
 
             return await connection.QueryAsync<User>(sql);
         }
+
+        public async Task<bool> DeletePendingInviteAsync(Guid userId)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            const string sql = @"
+                DELETE FROM app.users
+                WHERE id = @userId
+                  AND invite_token IS NOT NULL
+                  AND password_hash IS NULL;";
+
+            return await connection.ExecuteAsync(sql, new { userId }) > 0;
+        }
     }
 }

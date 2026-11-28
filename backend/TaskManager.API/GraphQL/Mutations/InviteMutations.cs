@@ -33,5 +33,23 @@ namespace TaskManager.API.GraphQL.Mutations
             }
             return true;
         }
+
+        [Authorize]
+        public async Task<bool> DeleteInviteAsync(
+            Guid userId,
+            ClaimsPrincipal claimsPrincipal,
+            [Service] IUserRepository userRepository,
+            [Service] IAccessService accessService)
+        {
+            await accessService.EnsureAdminAsync(claimsPrincipal, "Тільки адміністратор може видаляти запрошення.");
+
+            var deleted = await userRepository.DeletePendingInviteAsync(userId);
+            if (!deleted)
+            {
+                throw new GraphQLException("Запрошення не знайдено або користувач вже завершив реєстрацію.");
+            }
+
+            return true;
+        }
     }
 }

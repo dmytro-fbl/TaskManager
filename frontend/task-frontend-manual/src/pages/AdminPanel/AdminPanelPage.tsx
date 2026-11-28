@@ -1,29 +1,27 @@
-import { useState } from "react";
+import { useState } from 'react';
 import AdminSidebar from './components/AdminSidebar';
-import UsersTab from "./components/tabs/UsersTab";
-import PendingInviteTab from "./components/tabs/PendingInviteTab";
-import ProjectsTab from "../AdminPanel/components/tabs/ProjectsTab"
+import UsersTab from './components/tabs/UsersTab';
+import PendingInviteTab from './components/tabs/PendingInviteTab';
+import ProjectsTab from './components/tabs/ProjectsTab';
 
+export type AdminTabType = 'users' | 'invites' | 'projects';
 
 export default function AdminPanelPage() {
-
-const [activeTab, setActiveTab] = useState<'users' | 'invites' | 'projects'>('users');
+  const [activeTab, setActiveTab] = useState<AdminTabType>('users');
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] bg-bg-main">
-      <AdminSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-      <main className="flex-1 p-6 md:p-8 overflow-y-auto">
-        <div className="max-w-7xl mx-auto space-y-6">
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-slate-900">Адмін-панель</h1>
 
-          {/* Динамічне відображення активного блоку */}
+      <div className="grid md:grid-cols-[13rem_1fr] gap-4 items-start">
+        <AdminSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+
+        <div className="min-w-0">
           {activeTab === 'users' && <UsersTab />}
-          {activeTab === 'invites' && <PendingInviteTab/>}
+          {activeTab === 'invites' && <PendingInviteTab />}
           {activeTab === 'projects' && <ProjectsTab />}
-
         </div>
-      </main>
+      </div>
     </div>
   );
-
 }
-

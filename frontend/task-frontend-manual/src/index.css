@@ -1,21 +1,67 @@
 @import "tailwindcss";
 
-
 @theme {
-  --color-primary: #1890ff;
-  --color-primary-hover: #40a9ff;
-  --color-danger: #ff4d4f;
-  --color-danger-bg: #fff2f0;
-  --color-danger-border: #ffccc7;
-  --color-bg-main: #f4f7f6;
-  --color-bg-card: #ffffff;
-  --color-text-main: #2c3e50;
+  --color-blue-50: #EFF4FB;
+  --color-blue-100: #DCE6F5;
+  --color-blue-200: #BCCDEB;
+  --color-blue-300: #8FA9D8;
+  --color-blue-400: #5C7FC0;
+  --color-blue-500: #34589F;
+  --color-blue-600: #1E3A8A;
+  --color-blue-700: #172E6E;
+  --color-blue-800: #11235A;
+  --color-blue-900: #0B1840;
+
+  --color-primary: #1E3A8A;
+  --color-primary-hover: #172E6E;
+  --color-danger: #DC2626;
+  --color-danger-bg: #FEF2F2;
+  --color-danger-border: #FECACA;
+  --color-bg-main: #F6F8FC;
+  --color-bg-card: #FFFFFF;
+  --color-text-main: #0F172A;
+  --color-text-muted: #64748B;
+}
+
+:root {
+  color-scheme: light;
 }
 
 body {
   margin: 0;
   padding: 0;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
   background-color: var(--color-bg-main);
   color: var(--color-text-main);
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+.animate-toast-enter {
+  animation: toast-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-exit {
+  animation: toast-exit 0.18s ease-in forwards;
 }

@@ -8,7 +8,7 @@ import Adminguard from './components/layout/AdminGuard';
 import ProtectedRoute from './components/ProtectedRoute';
 import { ProjectsPage } from './pages/Project/ProjectPage';
 import { ProjectDetailsPage } from './pages/Dashboard/Project/ProjectDetailsPage';
-import { TaskDetailsPage } from './pages/Task/TaskDetailModal';
+import { TaskDetailsPage } from './pages/Task/TaskPage';
 
 export default function App() {
   return (

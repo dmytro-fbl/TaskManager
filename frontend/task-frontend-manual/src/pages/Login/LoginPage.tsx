@@ -1,10 +1,9 @@
-import { useState } from 'react';
-import { UNSAFE_createClientRoutesWithHMRRevalidationOptOut, useNavigate } from 'react-router-dom';
-import { gql } from '@apollo/client';
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation } from '@apollo/client/react';
-import ErrorMessage from '../../components/ui/ErrorMessage';
-import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import { LOGIN_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
+import { Button, Card, Field, inputClass } from '../../components/ui';
 
 interface LoginData {
   login: {
@@ -18,76 +17,95 @@ interface LoginVars {
   password: string;
 }
 
-
-
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const navigate = useNavigate();
-
   const [loginFunc, { loading, error }] = useMutation<LoginData, LoginVars>(LOGIN_MUTATION);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
     try {
       const response = await loginFunc({
-        variables: { email, password }
+        variables: { email, password },
       });
 
-      if (response.data) {
-
-        const { accessToken, refreshToken} = response.data.login;
-
+      if (response.data?.login) {
+        const { accessToken, refreshToken } = response.data.login;
         localStorage.setItem('accessToken', accessToken);
         localStorage.setItem('refreshToken', refreshToken);
         localStorage.setItem('userEmail', email);
-        console.log('Токени успішно отримано');
         window.location.href = '/dashboard';
       }
-    } catch (err) {
-      console.error("Помилка:", err);
+    } catch {
+      // Error is handled via Apollo error state
     }
   };
 
- return (
-    <div className="max-w-[400px] mx-auto p-5 font-sans mt-10 bg-bg-card rounded-xl shadow-md border border-gray-100">
-      <h2 className="text-2xl font-bold text-center text-text-main mb-6">
-        Вхід у Task Tracker
-      </h2>
+  const errorMessage = getFriendlyErrorMessage(error as CustomApolloError | undefined);
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        
-        {error && <ErrorMessage message={getFriendlyErrorMessage(error)} />}
-        
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
+      <div className="w-full max-w-md space-y-6">
+        <div className="text-center space-y-1.5">
+          <div className="text-2xl font-bold tracking-tight text-blue-600">
+            TaskTracker
+          </div>
+          <p className="text-sm text-slate-500">
+            Увійдіть у свій обліковий запис для роботи з проєктами
+          </p>
+        </div>
 
-          className="p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-        />
+        <Card className="p-6 sm:p-7">
+          <h1 className="text-lg font-semibold text-slate-900 mb-5">Вхід у систему</h1>
 
-        <input
-          type="password"
-          placeholder="Пароль"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          className="p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-        />
+          {errorMessage && (
+            <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {errorMessage}
+            </div>
+          )}
 
-        <button 
-          type="submit" 
-          disabled={loading} 
-          className="p-2.5 mt-2 bg-primary text-white font-semibold rounded-md hover:bg-primary-hover transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-        >
-          {loading ? 'Завантаження...' : 'Увійти'}
-        </button>
-      </form>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Field label="Email">
+              <input
+                type="email"
+                placeholder="name@corp.ua"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="Пароль">
+              <input
+                type="password"
+                placeholder="Введіть пароль"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className={inputClass}
+              />
+            </Field>
+
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={loading}
+              className="w-full mt-2 py-2.5"
+            >
+              {loading ? 'Вхід...' : 'Увійти'}
+            </Button>
+          </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+            Маєте запрошення?{' '}
+            <Link to="/register" className="font-medium text-blue-600 hover:underline">
+              Перейти до реєстрації
+            </Link>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

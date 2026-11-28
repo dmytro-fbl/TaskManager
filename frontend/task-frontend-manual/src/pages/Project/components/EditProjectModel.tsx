@@ -1,164 +1,232 @@
-import React, {useState, useEffect} from 'react';
-import {useMutation} from '@apollo/client/react';
-import {UPDATE_PROJECT} from '../../../graphql/mutations/project/projectMutation';
-import {getFriendlyErrorMessage} from '../../../utils/errorHandler';
-import ErrorMessage from '../../../components/ui/ErrorMessage';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useMutation } from '@apollo/client/react';
+import {
+  TOGGLE_PROJECT_ARCHIVE,
+  UPDATE_PROJECT,
+} from '../../../graphql/mutations/project/projectMutation';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
+import { Button, Field, Modal, inputClass, useToast } from '../../../components/ui';
+
+const PROJECT_TITLE_MAX_LENGTH = 180;
+const PROJECT_DESCRIPTION_MAX_LENGTH = 1000;
 
 interface EditProjectModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    onSuccess: () => void;
-    project: {
-        id: string;
-        title: string;
-        description?: string | null;
-        budgetCap?: number | null;
-        deadline?: string | null;
-    };
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+  isAdmin?: boolean;
+  project: {
+    id: string;
+    title: string;
+    description?: string | null;
+    budgetCap?: number | null;
+    deadline?: string | null;
+    isArchived?: boolean;
+    status?: string;
+  };
 }
 
-function toDateInputValue(value?: string | null): string {
-    if (!value) return '';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+function toDateInputValue(isoString?: string | null): string {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().split('T')[0];
 }
 
-export const EditProjectModal: React.FC<EditProjectModalProps> = ({
-                                                                      isOpen,
-                                                                      onClose,
-                                                                      onSuccess,
-                                                                      project,
-                                                                  }) => {
-    const [title, setTitle] = useState(project.title);
-    const [description, setDescription] = useState(project.description || '');
-    const [budgetCap, setBudgetCap] = useState(project.budgetCap ? project.budgetCap.toString() : '');
+export function EditProjectModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  isAdmin = false,
+  project,
+}: EditProjectModalProps) {
+  const { showToast } = useToast();
+  const [title, setTitle] = useState(project.title);
+  const [description, setDescription] = useState(project.description || '');
+  const [budgetCap, setBudgetCap] = useState(
+    project.budgetCap !== null && project.budgetCap !== undefined
+      ? String(project.budgetCap)
+      : '',
+  );
+  const [deadline, setDeadline] = useState(toDateInputValue(project.deadline));
+  const [formError, setFormError] = useState<string | null>(null);
 
-    const [deadline, setDeadline] = useState(toDateInputValue(project.deadline));
+  const isArchived = Boolean(project.isArchived) || project.status?.toLowerCase() === 'archived';
 
-    useEffect(() => {
-        setTitle(project.title);
-        setDescription(project.description || '');
-        setBudgetCap(project.budgetCap ? project.budgetCap.toString() : '');
-        setDeadline(toDateInputValue(project.deadline));
-    }, [project]);
-
-    const [updateProject, {loading, error}] = useMutation(UPDATE_PROJECT);
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        if (budgetCap && budgetCap.trim() !== '') {
-            const budgetValue = parseFloat(budgetCap);
-            if (budgetValue < 0) {
-                alert('Бюджет не може бути від`ємними');
-                return;
-            }
-            if (budgetValue > 1000000) {
-                alert('Бюджет занадто великий (максимум 1 000 000 годин)');
-                return;
-            }
-        }
-
-        let parsedDeadline = null;
-        if (deadline.trim()) {
-            parsedDeadline = new Date(deadline).toISOString();
-        }
-
-        try {
-            await updateProject({
-                variables: {
-                    projectId: project.id,
-                    title,
-                    description: description.trim() === '' ? null : description,
-                    budgetCap: budgetCap ? parseFloat(budgetCap) : null,
-                    deadline: parsedDeadline,
-                },
-            });
-
-            onSuccess();
-            onClose();
-        } catch (err) {
-            console.error('Помилка оновлення проєкту:', err);
-        }
-    };
-
-    if (!isOpen) return null;
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.2)] backdrop-blur-sm">
-            <div className="w-full max-w-md p-6 bg-white rounded-xl shadow-lg">
-                <h2 className="mb-4 text-xl font-bold text-gray-800">Редагувати проєкт</h2>
-
-                {error && <ErrorMessage message={getFriendlyErrorMessage(error as any) ?? 'Помилка'}/>}
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label className="block mb-1 text-sm font-medium text-gray-700">Назва</label>
-                        <input
-                            type="text"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                            required
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block mb-1 text-sm font-medium text-gray-700">Опис</label>
-                        <textarea
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                            rows={3}
-                        />
-                    </div>
-
-                    <div className="flex gap-4">
-                        <div className="flex-1">
-                            <label className="block mb-1 text-sm font-medium text-gray-700">Бюджет (години)</label>
-                            <input
-                                type="number"
-                                step="0.01"
-                                value={budgetCap}
-                                onChange={(e) => setBudgetCap(e.target.value)}
-                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
-                        </div>
-
-                        <div className="flex-1">
-                            <label className="block mb-1 text-sm font-medium text-gray-700">Дедлайн</label>
-                            <input
-                                type="date"
-                                value={deadline}
-                                onChange={(e) => setDeadline(e.target.value)}
-                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="flex justify-end gap-3 mt-6">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-                            disabled={loading}
-                        >
-                            Скасувати
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={loading || !title.trim()}
-                            className="px-4 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                        >
-                            {loading ? 'Збереження...' : 'Зберегти'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+  useEffect(() => {
+    if (!isOpen) return;
+    setTitle(project.title);
+    setDescription(project.description || '');
+    setBudgetCap(
+      project.budgetCap !== null && project.budgetCap !== undefined
+        ? String(project.budgetCap)
+        : '',
     );
-};
+    setDeadline(toDateInputValue(project.deadline));
+    setFormError(null);
+  }, [isOpen, project]);
+
+  const [updateProject, { loading: saving, error }] = useMutation(UPDATE_PROJECT);
+  const [toggleArchive, { loading: togglingArchive }] = useMutation(TOGGLE_PROJECT_ARCHIVE);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (isArchived) return;
+    setFormError(null);
+
+    if (title.trim().length < 3) {
+      setFormError('Назва проєкту повинна містити щонайменше 3 символи.');
+      return;
+    }
+
+    if (description.trim().length > PROJECT_DESCRIPTION_MAX_LENGTH) {
+      setFormError(
+        `Опис проєкту не може перевищувати ${PROJECT_DESCRIPTION_MAX_LENGTH} символів.`,
+      );
+      return;
+    }
+
+    const parsedBudget = budgetCap.trim() ? parseFloat(budgetCap) : null;
+    if (parsedBudget !== null && (Number.isNaN(parsedBudget) || parsedBudget < 0)) {
+      setFormError('Бюджет не може бути від’ємним.');
+      return;
+    }
+
+    const parsedDeadline = deadline.trim()
+      ? new Date(`${deadline}T00:00:00.000Z`).toISOString()
+      : null;
+
+    try {
+      await updateProject({
+        variables: {
+          projectId: project.id,
+          title: title.trim(),
+          description: description.trim() || null,
+          budgetCap: parsedBudget,
+          deadline: parsedDeadline,
+        },
+      });
+      showToast('Зміни проєкту збережено');
+      onSuccess();
+      onClose();
+    } catch {
+      // Displayed via Apollo error state
+    }
+  };
+
+  const handleToggleArchive = async () => {
+    try {
+      await toggleArchive({
+        variables: {
+          projectId: project.id,
+          isArchived: !isArchived,
+        },
+      });
+      showToast(isArchived ? 'Проєкт розархівовано' : 'Проєкт заархівовано');
+      onSuccess();
+      onClose();
+    } catch (err) {
+      showToast(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося змінити статус архіву.',
+        'error',
+      );
+    }
+  };
+
+  const apiError = getFriendlyErrorMessage(error as CustomApolloError | undefined);
+  const displayedError = formError || apiError;
+
+  return (
+    <Modal isOpen={isOpen} title="Редагувати проєкт" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {displayedError && (
+          <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">
+            {displayedError}
+          </div>
+        )}
+
+        <Field label="Назва проєкту *">
+          <input
+            type="text"
+            maxLength={PROJECT_TITLE_MAX_LENGTH}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={isArchived}
+            required
+            className={inputClass}
+          />
+        </Field>
+
+        <div>
+          <Field label="Опис">
+            <textarea
+              rows={3}
+              maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={isArchived}
+              className={inputClass}
+            />
+          </Field>
+          <div className="mt-1 text-right text-xs text-slate-400">
+            {description.length} / {PROJECT_DESCRIPTION_MAX_LENGTH}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Бюджет (год)">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={budgetCap}
+              onChange={(e) => setBudgetCap(e.target.value)}
+              disabled={isArchived}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Дедлайн">
+            <input
+              type="date"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              disabled={isArchived}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div>
+            {isAdmin && (
+              <Button
+                type="button"
+                variant={isArchived ? 'secondary' : 'danger'}
+                disabled={togglingArchive}
+                onClick={handleToggleArchive}
+              >
+                {togglingArchive
+                  ? 'Оновлення...'
+                  : isArchived
+                  ? 'Розархівувати'
+                  : 'Архівувати'}
+              </Button>
+            )}
+          </div>
+
+          <div className="flex gap-2 ml-auto">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Скасувати
+            </Button>
+            {!isArchived && (
+              <Button type="submit" variant="primary" disabled={saving}>
+                {saving ? 'Збереження...' : 'Зберегти'}
+              </Button>
+            )}
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}

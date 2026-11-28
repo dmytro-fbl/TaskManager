@@ -11,3 +11,9 @@ export const COMPLETE_REGISTRATION_MUTATION = gql`
     completeRegistration(token: $token, name: $name, password: $password)
   }
 `;
+
+export const DELETE_INVITE_MUTATION = gql`
+  mutation DeleteInvite($userId: UUID!) {
+    deleteInvite(userId: $userId)
+  }
+`;

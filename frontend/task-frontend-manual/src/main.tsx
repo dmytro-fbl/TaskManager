@@ -6,6 +6,7 @@ import { ApolloProvider } from '@apollo/client/react'
 import { onError } from '@apollo/client/link/error';
 import App from './App.tsx'
 import './index.css'
+import { ToastProvider } from './components/ui'
 
 const httpLink = createHttpLink({
   uri: 'https://localhost:7190/graphql'
@@ -139,7 +140,9 @@ const client = new ApolloClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ApolloProvider client={client}>
-      <App />
+      <ToastProvider>
+        <App />
+      </ToastProvider>
     </ApolloProvider>
   </StrictMode>,
 );

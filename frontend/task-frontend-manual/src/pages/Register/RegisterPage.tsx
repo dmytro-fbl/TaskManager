@@ -1,165 +1,274 @@
-import { useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useQuery, useMutation } from '@apollo/client/react';
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery } from '@apollo/client/react';
 import { VERIFY_TOKEN_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
 import { COMPLETE_REGISTRATION_MUTATION } from '../../graphql/mutations/autorization/invateMutations';
-import ErrorMessage from '../../components/ui/ErrorMessage';
-import { getFriendlyErrorMessage } from '../../utils/errorHandler';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
+import { Button, Card, Field, inputClass, useToast } from '../../components/ui';
 
 interface VerifyTokenResponse {
-    verifyInviteToken: string;
+  verifyInviteToken: string;
 }
 
 interface CompleteRegResponse {
-    completeRegistration: boolean;
+  completeRegistration: boolean;
+}
+
+function extractInviteToken(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  try {
+    const parsedUrl = new URL(trimmed);
+    return parsedUrl.searchParams.get('token')?.trim() || trimmed;
+  } catch {
+    const match = trimmed.match(/[?&]token=([^&]+)/i);
+    if (match?.[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+    return trimmed;
+  }
 }
 
 export default function RegisterPage() {
-    const [searchParams] = useSearchParams();
-    const token = searchParams.get('token');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+  const token = searchParams.get('token')?.trim() || '';
 
-    const navigate = useNavigate();
+  const [inviteInput, setInviteInput] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
-    const [name, setName] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassowrd] = useState('');
+  const { data, loading, error } = useQuery<VerifyTokenResponse>(VERIFY_TOKEN_QUERY, {
+    variables: { token },
+    skip: !token,
+  });
 
-    const [validationError, setValidationError] = useState<string | null>(null);
+  const [completeReg, { loading: isSubmitting, error: submitError }] =
+    useMutation<CompleteRegResponse>(COMPLETE_REGISTRATION_MUTATION);
 
-    const { data, loading, error } = useQuery<VerifyTokenResponse>(VERIFY_TOKEN_QUERY, {
-        variables: { token: token },
-        skip: !token,
-    });
+  const handleApplyInvite = (event: FormEvent) => {
+    event.preventDefault();
+    const extracted = extractInviteToken(inviteInput);
+    if (!extracted) return;
+    setSearchParams({ token: extracted });
+  };
 
-    const [completeReg, { loading: isSubmitting, error: submitError }] = useMutation<CompleteRegResponse>(
-        COMPLETE_REGISTRATION_MUTATION
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setValidationError(null);
+
+    if (name.trim().length < 2) {
+      setValidationError("Ім'я має містити щонайменше 2 символи.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setValidationError('Пароль має містити щонайменше 6 символів.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setValidationError('Паролі не співпадають.');
+      return;
+    }
+
+    try {
+      const response = await completeReg({
+        variables: {
+          token,
+          name: name.trim(),
+          password,
+        },
+      });
+
+      if (response.data?.completeRegistration) {
+        showToast('Реєстрація успішна! Тепер ви можете увійти в систему.');
+        navigate('/login');
+      }
+    } catch {
+      // Displayed via submitError
+    }
+  };
+
+  const headerBrand = (
+    <div className="text-center space-y-1.5">
+      <div className="text-2xl font-bold tracking-tight text-blue-600">TaskTracker</div>
+      <p className="text-sm text-slate-500">
+        Реєстрація за одноразовим запрошенням адміністратора
+      </p>
+    </div>
+  );
+
+  if (!token) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
+        <div className="w-full max-w-md space-y-6">
+          {headerBrand}
+
+          <Card className="p-6 sm:p-7">
+            <h1 className="text-lg font-semibold text-slate-900 mb-2">
+              Реєстрація акаунту
+            </h1>
+            <p className="text-sm text-slate-500 mb-5">
+              Вставте код запрошення або повне посилання, отримане від адміністратора.
+            </p>
+
+            <form onSubmit={handleApplyInvite} className="space-y-4">
+              <Field label="Код або посилання запрошення">
+                <input
+                  type="text"
+                  value={inviteInput}
+                  onChange={(e) => setInviteInput(e.target.value)}
+                  placeholder="https://.../register?token=... або код"
+                  required
+                  className={inputClass}
+                />
+              </Field>
+
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!inviteInput.trim()}
+                className="w-full py-2.5"
+              >
+                Продовжити реєстрацію
+              </Button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+              Вже маєте акаунт?{' '}
+              <Link to="/login" className="font-medium text-blue-600 hover:underline">
+                Увійти
+              </Link>
+            </div>
+          </Card>
+        </div>
+      </div>
     );
+  }
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setValidationError(null);
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-bg-main gap-3 px-4">
+        <div className="animate-spin rounded-full h-9 w-9 border-3 border-slate-200 border-t-blue-600" />
+        <p className="text-sm text-slate-500">Перевірка запрошення...</p>
+      </div>
+    );
+  }
 
-        if(name.trim().length < 2){
-          setValidationError("Імя повинно містити щонайменше 2 символи");
-          return;
-        }
-
-        if(password.length < 6){
-          setValidationError("Пароль повинен містити щонайменше 6 символів");
-          return;
-        }
-
-        if(password != confirmPassword){
-          setValidationError("Паролі не співпадають!");
-          return;
-        }
-
-        try {
-            const result = await completeReg({
-                variables: {
-                    token: token,
-                    name: name,
-                    password: password
-                }
-            });
-
-            if (result.data?.completeRegistration) {
-                navigate('/login');
-            }
-        } catch (err) {
-            console.error("Помилка при реєстрації", err);
-        }
-    };
-
-    if (!token) {
-        return (
-            <div className="max-w-[400px] mx-auto mt-10 p-5 bg-bg-card rounded-xl shadow-md border border-gray-100">
-                <ErrorMessage message="Помилка: У посиланні немає токена реєстрації" />
-            </div>
-        );
-    }
-
-    if (loading) {
-        return (
-            <div className="max-w-[400px] mx-auto mt-10 p-8 bg-bg-card rounded-xl shadow-md border border-gray-100 text-center">
-                <div className="animate-spin rounded-full h-10 w-10 border-4 border-gray-200 border-t-primary mx-auto mb-4"></div>
-                <p className="text-text-muted font-medium">
-                    Перевіряємо посилання... Зачекайте
-                </p>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="max-w-[400px] mx-auto mt-10 p-5 bg-bg-card rounded-xl shadow-md border border-gray-100">
-                <ErrorMessage message="Помилка: Токен не дійсний або його термін дії минув" />
-            </div>
-        );
-    }
-
+  if (error || !data?.verifyInviteToken) {
+    const tokenError =
+      getFriendlyErrorMessage(error as CustomApolloError | undefined) ||
+      'Посилання-запрошення недійсне або термін його дії вичерпано.';
 
     return (
-    <div className="max-w-[400px] mx-auto p-5 font-sans mt-10 bg-bg-card rounded-xl shadow-md border border-gray-100">
-      <h2 className="text-2xl font-bold text-center text-text-main mb-2">
-        Завершення реєстрації
-      </h2>
-      <p className="text-center text-text-muted mb-6">
-        Ваш email: <b className="text-text-main">{data?.verifyInviteToken}</b>
-      </p>
+      <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
+        <div className="w-full max-w-md space-y-6">
+          {headerBrand}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        
-        {validationError && <ErrorMessage message={validationError}/>}
-        {submitError && <ErrorMessage message={getFriendlyErrorMessage(submitError)}/>}
-
-        <div>
-          <label className="block text-sm font-medium text-text-main mb-1">
-            Ім'я:
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="w-full p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-          />
+          <Card className="p-6 sm:p-7 space-y-4">
+            <h1 className="text-lg font-semibold text-slate-900">Недійсне запрошення</h1>
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {tokenError}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setInviteInput('');
+                  setSearchParams({});
+                }}
+              >
+                Ввести інший код
+              </Button>
+              <Link to="/login" className="ml-auto">
+                <Button variant="ghost">Перейти до входу</Button>
+              </Link>
+            </div>
+          </Card>
         </div>
+      </div>
+    );
+  }
 
-        <div>
-          <label className="block text-sm font-medium text-text-main mb-1">
-            Придумайте пароль:
-          </label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-          />
-        </div>
+  const submitErrorMessage = getFriendlyErrorMessage(
+    submitError as CustomApolloError | undefined,
+  );
+  const displayedError = validationError || submitErrorMessage;
 
-        <div>
-          <label className="block text-sm font-medium text-text-main mb-1">
-            Повторіть пароль:
-          </label>
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassowrd(e.target.value)}
-            required
-            className="w-full p-2.5 border border-gray-300 rounded-md outline-none focus:border-transparent focus:ring-2 focus:ring-primary transition"
-          />
-        </div>
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-bg-main px-4 py-8">
+      <div className="w-full max-w-md space-y-6">
+        {headerBrand}
 
-        <button 
-          type="submit" 
-          disabled={isSubmitting} 
-          className="w-full p-2.5 mt-2 bg-primary text-white font-semibold rounded-md hover:bg-primary-hover transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-        >
-          {isSubmitting ? 'Реєструємо...' : 'Зареєструватись'}
-        </button>
-      </form>
+        <Card className="p-6 sm:p-7">
+          <h1 className="text-lg font-semibold text-slate-900 mb-1">Створення акаунту</h1>
+          <p className="text-xs text-slate-500 mb-5">
+            Email: <span className="font-medium text-slate-700">{data.verifyInviteToken}</span>
+          </p>
+
+          {displayedError && (
+            <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm text-rose-700">
+              {displayedError}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Field label="Ваше ім'я">
+              <input
+                type="text"
+                placeholder="Олена Коваль"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="Пароль">
+              <input
+                type="password"
+                placeholder="Мінімум 6 символів"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="Підтвердження паролю">
+              <input
+                type="password"
+                placeholder="Повторіть пароль"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                className={inputClass}
+              />
+            </Field>
+
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={isSubmitting}
+              className="w-full mt-2 py-2.5"
+            >
+              {isSubmitting ? 'Реєструємо...' : 'Зареєструватись'}
+            </Button>
+          </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-500">
+            Вже маєте акаунт?{' '}
+            <Link to="/login" className="font-medium text-blue-600 hover:underline">
+              Увійти
+            </Link>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

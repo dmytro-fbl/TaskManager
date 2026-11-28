@@ -1,384 +1,484 @@
-import React, { useState } from "react";
-import { useQuery, useMutation, useLazyQuery } from "@apollo/client/react";
-import { FiMessageSquare, FiSend, FiCornerDownRight, FiEdit2, FiTrash2, FiEye, FiEyeOff, FiClock, FiChevronDown } from "react-icons/fi";
-import { getFriendlyErrorMessage } from "../../../utils/errorHandler";
-
-import { GET_TASK_COMMENTS, GET_TASK_COMMENT_VERSIONS } from "../../../graphql/queries/task/taskComment/taskCommentQueries";
-import { 
-    CREATE_TASK_COMMENT,
-    UPDATE_TASK_COMMENT, 
-    DELETE_TASK_COMMENT  
-} from "../../../graphql/mutations/taskmut/taskComment/taskCommentMutations"; 
+import { useMemo, useState, type FormEvent } from 'react';
+import { useLazyQuery, useMutation, useQuery } from '@apollo/client/react';
+import {
+  GET_TASK_COMMENTS,
+  GET_TASK_COMMENT_VERSIONS,
+} from '../../../graphql/queries/task/taskComment/taskCommentQueries';
+import {
+  CREATE_TASK_COMMENT,
+  DELETE_TASK_COMMENT,
+  UPDATE_TASK_COMMENT,
+} from '../../../graphql/mutations/taskmut/taskComment/taskCommentMutations';
+import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
+import {
+  ClockIcon,
+  EditIcon,
+  EyeIcon,
+  EyeOffIcon,
+  MessageIcon,
+  ReplyIcon,
+  SendIcon,
+  TrashIcon,
+} from '../../../components/icons';
+import { Button, Card, Modal, inputClass, useToast } from '../../../components/ui';
 
 type Membership = {
-    userId: string;
-    user: { name: string; };
-};
-
-type Props = {
-    taskId: string;
-    memberships: Membership[];
-    currentUserId?: string; 
-    canComment?: boolean;
-};
-
-type TaskComment = {
+  userId: string;
+  user: {
     id: string;
-    authorId: string;
-    parentCommentId: string | null;
-    body: string;
-    createdAt: string;
-    isEdited: boolean;
-    isDeleted: boolean;
+    name: string;
+    email: string;
+  };
 };
 
-type TaskCommentVersion = {
-    id: string;
-    commentId: string;
-    previousBody: string;
-    changedAt: string;
-};
+interface TaskCommentsSectionProps {
+  taskId: string;
+  memberships: Membership[];
+  currentUserId?: string;
+  canComment?: boolean;
+}
 
-type TaskCommentsResponse = {
-    taskComments: TaskComment[];
-};
+interface TaskComment {
+  id: string;
+  taskId: string;
+  authorId: string;
+  parentCommentId: string | null;
+  body: string;
+  createdAt: string;
+  updatedAt: string | null;
+  isEdited: boolean;
+  isDeleted: boolean;
+}
 
-type VersionsResponse = {
+interface TaskCommentVersion {
+  id: string;
+  commentId: string;
+  previousBody: string;
+  changedAt: string;
+}
+
+function formatTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function TaskCommentsSection({
+  taskId,
+  memberships,
+  currentUserId,
+  canComment = true,
+}: TaskCommentsSectionProps) {
+  const { showToast } = useToast();
+  const [newComment, setNewComment] = useState('');
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState('');
+  const [visibleCount, setVisibleCount] = useState(10);
+  const [revealedDeletedIds, setRevealedDeletedIds] = useState<string[]>([]);
+  const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
+  const [commentToDelete, setCommentToDelete] = useState<TaskComment | null>(null);
+  const [commentError, setCommentError] = useState<string | null>(null);
+
+  const { data, loading, refetch } = useQuery<{ taskComments: TaskComment[] }>(
+    GET_TASK_COMMENTS,
+    {
+      variables: { taskId },
+      fetchPolicy: 'cache-and-network',
+    },
+  );
+
+  const [fetchVersions, { data: versionsData, loading: fetchingVersions }] = useLazyQuery<{
     taskCommentVersions: TaskCommentVersion[];
-};
+  }>(GET_TASK_COMMENT_VERSIONS, {
+    fetchPolicy: 'network-only',
+  });
 
-export const TaskCommentsSection: React.FC<Props> = ({ taskId, memberships, currentUserId, canComment = true }) => {
-    const [newComment, setNewComment] = useState("");
-    const [replyingTo, setReplyingTo] = useState<string | null>(null);
-    const [error, setError] = useState("");
+  const [createComment, { loading: creating }] = useMutation(CREATE_TASK_COMMENT);
+  const [updateComment, { loading: updating }] = useMutation(UPDATE_TASK_COMMENT);
+  const [deleteComment, { loading: deleting }] = useMutation(DELETE_TASK_COMMENT);
 
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editBody, setEditBody] = useState("");
+  const comments = data?.taskComments ?? [];
 
-    const [revealedDeletedIds, setRevealedDeletedIds] = useState<string[]>([]);
-    const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
-
-    const [visibleCount, setVisibleCount] = useState<number>(5);
-
-    const { data, loading, refetch } = useQuery<TaskCommentsResponse>(GET_TASK_COMMENTS, {
-        variables: { taskId },
-        fetchPolicy: "cache-and-network",
-    });
-
-    const [fetchVersions, { data: versionsData, loading: fetchingVersions }] = useLazyQuery<VersionsResponse>(GET_TASK_COMMENT_VERSIONS, {
-        fetchPolicy: "network-only"
-    });
-
-    const [createComment, { loading: creating }] = useMutation(CREATE_TASK_COMMENT, {
-        onCompleted: () => {
-            setNewComment("");
-            setReplyingTo(null);
-            setError("");
-            refetch();
-        },
-        onError: (err) => setError(getFriendlyErrorMessage(err) ?? "Не вдалося відправити коментар")
-    });
-
-    const [updateComment, { loading: updating }] = useMutation(UPDATE_TASK_COMMENT, {
-        onCompleted: () => {
-            setEditingId(null);
-            setError("");
-            refetch();
-        },
-        onError: (err) => setError(getFriendlyErrorMessage(err) ?? "Не вдалося оновити коментар")
-    });
-
-    const [deleteComment] = useMutation(DELETE_TASK_COMMENT, {
-        onCompleted: () => {
-            setError("");
-            refetch();
-        },
-        onError: (err) => setError(getFriendlyErrorMessage(err) ?? "Не вдалося видалити коментар")
-    });
-
-    const comments: TaskComment[] = data?.taskComments ?? [];
-    
-    const visibleComments = comments.slice(0, visibleCount);
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!newComment.trim()) return;
-
-        await createComment({
-            variables: { input: { taskId, parentCommentId: replyingTo, body: newComment.trim() } }
-        });
-    };
-
-    const handleSaveEdit = async (commentId: string) => {
-        if (!editBody.trim()) return;
-        await updateComment({
-            variables: { input: { commentId, body: editBody.trim() } }
-        });
-        setHistoryOpenId(null);
-    };
-
-    const handleDelete = async (commentId: string) => {
-        if (window.confirm("Ви впевнені, що хочете видалити цей коментар?")) {
-            await deleteComment({
-                variables: { input: { commentId } }
-            });
-            setHistoryOpenId(null);
-            setRevealedDeletedIds(prev => prev.filter(id => id !== commentId));
-        }
-    };
-
-    const toggleDeletedVisibility = (commentId: string) => {
-        setRevealedDeletedIds(prev => 
-            prev.includes(commentId) 
-                ? prev.filter(id => id !== commentId) 
-                : [...prev, commentId]
-        );
-    };
-
-    const toggleHistory = (commentId: string) => {
-        if (historyOpenId === commentId) {
-            setHistoryOpenId(null);
-        } else {
-            setHistoryOpenId(commentId);
-            fetchVersions({ variables: { commentId } });
-        }
-    };
-
-    const handleLoadMore = () => {
-        setVisibleCount(prev => prev + 5);
-    };
-
-    const getAuthorName = (authorId: string) => {
-        const member = memberships.find(m => m.userId === authorId);
-        return member?.user.name ?? "Невідомий користувач";
-    };
-
-    function formatTime(dateString: string) {
-        return new Date(dateString).toLocaleString("uk-UA", {
-            day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
-        });
+  const sortedComments = useMemo(() => {
+    const roots = comments.filter((c) => !c.parentCommentId);
+    const repliesByParent = new Map<string, TaskComment[]>();
+    for (const comment of comments) {
+      if (comment.parentCommentId) {
+        const list = repliesByParent.get(comment.parentCommentId) ?? [];
+        list.push(comment);
+        repliesByParent.set(comment.parentCommentId, list);
+      }
     }
+    const flattened: TaskComment[] = [];
+    for (const root of roots) {
+      flattened.push(root);
+      const children = repliesByParent.get(root.id) ?? [];
+      flattened.push(...children);
+    }
+    return flattened;
+  }, [comments]);
 
-    return (
-        <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm mt-6">
-            <div className="flex items-center gap-2 mb-6">
-                <FiMessageSquare className="text-blue-600" size={20} />
-                <h3 className="text-lg font-bold text-[#1f2937]">Обговорення</h3>
-                <span className="ml-2 bg-gray-100 text-gray-600 text-xs py-0.5 px-2 rounded-full font-medium">
-                    {comments.length}
-                </span>
-            </div>
+  const visibleComments = sortedComments.slice(0, visibleCount);
 
-            {error && (
-                <div className="mb-4 text-xs text-red-600 bg-red-50 p-3 rounded-xl border border-red-100">
-                    {error}
-                </div>
-            )}
+  const getAuthorName = (authorId: string) => {
+    const found = memberships.find((m) => m.userId === authorId || m.user?.id === authorId);
+    return found?.user?.name || 'Користувач';
+  };
 
-            <div className="space-y-4 mb-6">
-                {loading ? (
-                    <div className="text-sm text-gray-500 text-center py-4">Завантаження коментарів...</div>
-                ) : comments.length === 0 ? (
-                    <div className="text-sm text-gray-400 italic text-center py-8 bg-gray-50 rounded-xl border border-gray-100 border-dashed">
-                        Коментарів ще немає. Будь першим!
-                    </div>
-                ) : (
-                    <>
-                        {visibleComments.map((comment) => {
-                            const isDeletedRevealed = revealedDeletedIds.includes(comment.id);
-                            const isHistoryOpen = historyOpenId === comment.id;
+  const handleSend = async (event: FormEvent) => {
+    event.preventDefault();
+    setCommentError(null);
+    if (!newComment.trim()) return;
 
-                            return (
-                                <div 
-                                    key={comment.id} 
-                                    className={`p-4 rounded-xl border transition ${
-                                        comment.parentCommentId 
-                                            ? "ml-8 bg-gray-50 border-gray-100" 
-                                            : "bg-white border-gray-200"
-                                    }`}
-                                >
-                                    <div className="flex justify-between items-start mb-2">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="font-semibold text-sm text-[#1f2937]">
-                                                {getAuthorName(comment.authorId)}
-                                            </span>
-                                            <span className="text-[11px] text-gray-400">
-                                                {formatTime(comment.createdAt)}
-                                            </span>
-                                            
-                                            {comment.isEdited && editingId !== comment.id && (
-                                                <button 
-                                                    onClick={() => toggleHistory(comment.id)}
-                                                    className={`text-[10px] italic flex items-center gap-1 transition ${
-                                                        isHistoryOpen ? "text-blue-600 font-semibold" : "text-gray-400 hover:text-blue-500"
-                                                    }`}
-                                                >
-                                                    <FiClock size={10} />
-                                                    {isHistoryOpen ? "Сховати історію" : "(редаговано)"}
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="text-sm text-[#374151] whitespace-pre-wrap mt-1">
-                                        {comment.isDeleted ? (
-                                            <div className="space-y-2">
-                                                <button 
-                                                    onClick={() => toggleDeletedVisibility(comment.id)}
-                                                    className="flex items-center gap-1.5 text-[11px] font-bold text-red-500 bg-red-50 border border-red-100 px-2 py-1 rounded hover:bg-red-100 transition"
-                                                >
-                                                    {isDeletedRevealed ? <FiEyeOff size={12} /> : <FiEye size={12} />}
-                                                    {isDeletedRevealed ? "Сховати видалений коментар" : "Коментар видалено (натисніть, щоб переглянути)"}
-                                                </button>
-                                                
-                                                {isDeletedRevealed && (
-                                                    <div className="text-gray-400 line-through opacity-70 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                                                        {comment.body}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ) : editingId === comment.id ? (
-                                            <div className="mt-2">
-                                                <textarea
-                                                    value={editBody}
-                                                    onChange={(e) => setEditBody(e.target.value)}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
-                                                    rows={2}
-                                                />
-                                                <div className="flex gap-2 mt-2">
-                                                    <button 
-                                                        onClick={() => handleSaveEdit(comment.id)} 
-                                                        disabled={updating || !editBody.trim()}
-                                                        className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                                                    >
-                                                        {updating ? "Збереження..." : "Зберегти"}
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => setEditingId(null)} 
-                                                        className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg hover:bg-gray-200"
-                                                    >
-                                                        Скасувати
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div>{comment.body}</div>
-                                        )}
-                                    </div>
+    try {
+      await createComment({
+        variables: {
+          input: {
+            taskId,
+            parentCommentId: replyingTo,
+            body: newComment.trim(),
+          },
+        },
+      });
+      setNewComment('');
+      setReplyingTo(null);
+      await refetch();
+      showToast('Коментар додано');
+    } catch (err) {
+      setCommentError(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося додати коментар.',
+      );
+    }
+  };
 
-                                    {isHistoryOpen && (
-                                        <div className="mt-4 pl-4 border-l-2 border-blue-200 space-y-3">
-                                            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                                                Попередні версії:
-                                            </div>
-                                            {fetchingVersions ? (
-                                                <div className="text-xs text-gray-400">Завантаження історії...</div>
-                                            ) : versionsData?.taskCommentVersions && versionsData.taskCommentVersions.length > 0 ? (
-                                                versionsData.taskCommentVersions.map(version => (
-                                                    <div key={version.id} className="bg-gray-50 p-3 rounded-lg border border-gray-100 shadow-sm">
-                                                        <div className="text-[10px] text-gray-400 mb-1.5 flex items-center gap-1">
-                                                            <FiClock size={10} /> Було до {formatTime(version.changedAt)}
-                                                        </div>
-                                                        <div className="text-xs text-gray-500 whitespace-pre-wrap">
-                                                            {version.previousBody}
-                                                        </div>
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <div className="text-xs text-gray-400 italic">Історія порожня.</div>
-                                            )}
-                                        </div>
-                                    )}
+  const handleSaveEdit = async (commentId: string) => {
+    setCommentError(null);
+    if (!editBody.trim()) return;
+    try {
+      await updateComment({
+        variables: {
+          input: {
+            commentId,
+            body: editBody.trim(),
+          },
+        },
+      });
+      setEditingId(null);
+      setEditBody('');
+      setHistoryOpenId(null);
+      await refetch();
+      showToast('Коментар оновлено');
+    } catch (err) {
+      setCommentError(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося оновити коментар.',
+      );
+    }
+  };
 
-                                    {canComment && !comment.isDeleted && editingId !== comment.id && (
-                                        <div className="flex items-center gap-4 mt-3 pt-3 border-t border-gray-100/50">
-                                            {!comment.parentCommentId && (
-                                                <button 
-                                                    onClick={() => setReplyingTo(comment.id)}
-                                                    className="flex items-center gap-1 text-xs font-medium text-gray-400 hover:text-blue-600 transition"
-                                                >
-                                                    <FiCornerDownRight size={12} /> Відповісти
-                                                </button>
-                                            )}
-                                            
-                                            {(!currentUserId || currentUserId === comment.authorId) && (
-                                                <>
-                                                    <button 
-                                                        onClick={() => {
-                                                            setEditingId(comment.id);
-                                                            setEditBody(comment.body);
-                                                            setHistoryOpenId(null);
-                                                        }}
-                                                        className="flex items-center gap-1 text-xs font-medium text-gray-400 hover:text-green-600 transition"
-                                                    >
-                                                        <FiEdit2 size={12} /> Редагувати
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => handleDelete(comment.id)}
-                                                        className="flex items-center gap-1 text-xs font-medium text-gray-400 hover:text-red-600 transition"
-                                                    >
-                                                        <FiTrash2 size={12} /> Видалити
-                                                    </button>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+  const handleConfirmDelete = async () => {
+    if (!commentToDelete) return;
+    setCommentError(null);
+    try {
+      await deleteComment({
+        variables: { input: { commentId: commentToDelete.id } },
+      });
+      setHistoryOpenId(null);
+      setRevealedDeletedIds((prev) => prev.filter((id) => id !== commentToDelete.id));
+      setCommentToDelete(null);
+      await refetch();
+      showToast('Коментар видалено');
+    } catch (err) {
+      setCommentError(
+        getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося видалити коментар.',
+      );
+    }
+  };
 
-                        {/* Кнопка пагінації */}
-                        {visibleCount < comments.length && (
-                            <button
-                                onClick={handleLoadMore}
-                                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-gray-200 bg-gray-50 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-blue-600 transition"
-                            >
-                                <FiChevronDown size={16} />
-                                Показати ще коментарі ({comments.length - visibleCount} залишилось)
-                            </button>
-                        )}
-                    </>
-                )}
-            </div>
-
-            {canComment ? (
-            <form onSubmit={handleSubmit} className="relative">
-                {replyingTo && (
-                    <div className="flex justify-between items-center bg-blue-50 text-blue-700 px-3 py-1.5 rounded-t-lg text-xs font-medium border border-blue-100 border-b-0">
-                        <span>Відповідь на коментар...</span>
-                        <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-blue-900">
-                            Скасувати
-                        </button>
-                    </div>
-                )}
-                <div className="flex gap-3">
-                    <textarea
-                        value={newComment}
-                        onChange={(e) => setNewComment(e.target.value)}
-                        placeholder="Написати коментар..."
-                        className={`w-full rounded-xl border border-gray-300 bg-gray-50/50 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:bg-white resize-none h-[52px] ${replyingTo ? 'rounded-tl-none' : ''}`}
-                        rows={1}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault();
-                                handleSubmit(e);
-                            }
-                        }}
-                    />
-                    <button 
-                        type="submit" 
-                        disabled={!newComment.trim() || creating}
-                        className="flex items-center justify-center h-[52px] w-[52px] rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600 shrink-0"
-                    >
-                        <FiSend size={18} className="mr-1 mt-0.5" />
-                    </button>
-                </div>
-            </form>
-            ) : (
-                <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-500 text-center">
-                    Коментування недоступне в режимі перегляду або для архівного проєкту.
-                </div>
-            )}
-        </div>
+  const toggleDeletedVisibility = (commentId: string) => {
+    setRevealedDeletedIds((prev) =>
+      prev.includes(commentId) ? prev.filter((id) => id !== commentId) : [...prev, commentId],
     );
-};
+  };
+
+  const toggleHistory = (commentId: string) => {
+    if (historyOpenId === commentId) {
+      setHistoryOpenId(null);
+    } else {
+      setHistoryOpenId(commentId);
+      fetchVersions({ variables: { commentId } });
+    }
+  };
+
+  return (
+    <>
+      <Card className="p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <MessageIcon className="w-4 h-4 text-slate-500" />
+          <h2 className="font-semibold text-slate-900">Обговорення</h2>
+          <span className="text-xs text-slate-400">({comments.length})</span>
+        </div>
+
+        {commentError && (
+          <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+            {commentError}
+          </div>
+        )}
+
+        {loading && !data ? (
+          <p className="py-4 text-sm text-slate-400">Завантаження обговорення...</p>
+        ) : visibleComments.length === 0 ? (
+          <p className="py-4 text-sm text-slate-400">
+            Коментарів поки що немає. Почніть обговорення нижче.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {visibleComments.map((comment) => {
+              const isDeletedRevealed = revealedDeletedIds.includes(comment.id);
+              const isHistoryOpen = historyOpenId === comment.id;
+              const isAuthor = !currentUserId || currentUserId === comment.authorId;
+
+              return (
+                <div
+                  key={comment.id}
+                  className={
+                    comment.parentCommentId
+                      ? 'ml-5 sm:ml-7 pl-4 border-l-2 border-slate-200 py-2.5 text-sm'
+                      : 'py-2.5 text-sm'
+                  }
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {getAuthorName(comment.authorId)}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      {formatTime(comment.createdAt)}
+                    </span>
+                    {comment.isEdited && editingId !== comment.id && (
+                      <button
+                        type="button"
+                        onClick={() => toggleHistory(comment.id)}
+                        className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-blue-600 underline decoration-dotted cursor-pointer"
+                      >
+                        <ClockIcon className="w-3 h-3" />
+                        <span>(редаговано)</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {comment.isDeleted ? (
+                    <div className="mt-1">
+                      <button
+                        type="button"
+                        onClick={() => toggleDeletedVisibility(comment.id)}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        {isDeletedRevealed ? (
+                          <EyeOffIcon className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isDeletedRevealed
+                            ? 'Сховати видалений коментар'
+                            : 'Показати видалений коментар'}
+                        </span>
+                      </button>
+                      {isDeletedRevealed && (
+                        <p className="mt-1 text-slate-400 italic whitespace-pre-wrap">
+                          {comment.body}
+                        </p>
+                      )}
+                    </div>
+                  ) : editingId === comment.id ? (
+                    <div className="mt-2 space-y-2">
+                      <input
+                        type="text"
+                        value={editBody}
+                        onChange={(e) => setEditBody(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveEdit(comment.id);
+                          }
+                        }}
+                        autoFocus
+                        className={inputClass}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={updating || !editBody.trim()}
+                          onClick={() => handleSaveEdit(comment.id)}
+                        >
+                          Зберегти
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Скасувати
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-slate-700 mt-1 whitespace-pre-wrap leading-relaxed">
+                      {comment.body}
+                    </p>
+                  )}
+
+                  {isHistoryOpen && (
+                    <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-xs">
+                      <div className="font-medium text-slate-500">Історія редагувань</div>
+                      {fetchingVersions ? (
+                        <div className="text-slate-400">Завантаження...</div>
+                      ) : versionsData?.taskCommentVersions &&
+                        versionsData.taskCommentVersions.length > 0 ? (
+                        versionsData.taskCommentVersions.map((version, index) => (
+                          <div key={version.id} className="text-slate-600">
+                            <span className="font-medium text-slate-400 mr-1.5">
+                              v{index + 1} ({formatTime(version.changedAt)}):
+                            </span>
+                            {version.previousBody}
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-slate-400">Попередня версія недоступна</div>
+                      )}
+                    </div>
+                  )}
+
+                  {canComment && !comment.isDeleted && editingId !== comment.id && (
+                    <div className="flex items-center gap-3 text-xs text-slate-500 mt-1.5">
+                      {!comment.parentCommentId && (
+                        <button
+                          type="button"
+                          onClick={() => setReplyingTo(comment.id)}
+                          className="inline-flex items-center gap-1 hover:text-blue-600 cursor-pointer"
+                        >
+                          <ReplyIcon className="w-3.5 h-3.5" />
+                          <span>Відповісти</span>
+                        </button>
+                      )}
+                      {isAuthor && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(comment.id);
+                              setEditBody(comment.body);
+                            }}
+                            className="inline-flex items-center gap-1 hover:text-blue-600 cursor-pointer"
+                          >
+                            <EditIcon className="w-3.5 h-3.5" />
+                            <span>Редагувати</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCommentToDelete(comment)}
+                            className="inline-flex items-center gap-1 hover:text-red-600 cursor-pointer"
+                          >
+                            <TrashIcon className="w-3.5 h-3.5" />
+                            <span>Видалити</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {visibleCount < sortedComments.length && (
+          <div className="pt-3 text-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setVisibleCount((prev) => prev + 10)}
+            >
+              Показати ще коментарі ({sortedComments.length - visibleCount})
+            </Button>
+          </div>
+        )}
+
+        {canComment ? (
+          <form onSubmit={handleSend} className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+            {replyingTo && (
+              <div className="flex items-center justify-between text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg">
+                <span>Відповідь на коментар</span>
+                <button
+                  type="button"
+                  onClick={() => setReplyingTo(null)}
+                  className="font-medium hover:underline cursor-pointer"
+                >
+                  Скасувати
+                </button>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                placeholder={replyingTo ? 'Написати відповідь...' : 'Написати коментар...'}
+                className={inputClass}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!newComment.trim() || creating}
+              >
+                <SendIcon className="w-4 h-4" />
+                <span className="hidden sm:inline">Надіслати</span>
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-400">
+            Коментування вимкнено в режимі читання або для архівного проєкту.
+          </p>
+        )}
+      </Card>
+
+      <Modal
+        isOpen={Boolean(commentToDelete)}
+        title="Видалення коментаря"
+        onClose={() => setCommentToDelete(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Ви впевнені, що хочете видалити цей коментар?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setCommentToDelete(null)}
+              disabled={deleting}
+            >
+              Скасувати
+            </Button>
+            <Button
+              variant="danger"
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={handleConfirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? 'Видалення...' : 'Видалити'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}
