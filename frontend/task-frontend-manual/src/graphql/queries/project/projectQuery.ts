@@ -46,6 +46,7 @@ export const GET_PROJECT_DETAILS = gql`
       budgetCap
       deadline
       status
+      ownerId
       isArchived
       createdAt
     }
