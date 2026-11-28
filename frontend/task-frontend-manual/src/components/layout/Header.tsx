@@ -1,79 +1,151 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { gql } from '@apollo/client';
-import { useQuery, useMutation } from '@apollo/client/react';
-import { Check } from "lucide-react";
-
-import { LOGOUT_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
-
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useMutation, useQuery } from '@apollo/client/react';
 import { GET_ME_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
+import { LOGOUT_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
+import { CloseIcon, LogoMark, MenuIcon } from '../icons';
+import { Button } from '../ui';
 
 export interface GetMeData {
   me: {
     id: string;
     name: string;
+    email?: string;
     isAdmin: boolean;
   } | null;
 }
 
-
 export default function Header() {
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { data } = useQuery<GetMeData>(GET_ME_QUERY,{
-    fetchPolicy: 'network-only'
-    });
+  const { data } = useQuery<GetMeData>(GET_ME_QUERY);
+  const [logout, { loading: logoutLoading }] = useMutation(LOGOUT_MUTATION);
 
-  const [logoutMutation] = useMutation(LOGOUT_MUTATION);
+  const currentUser = data?.me;
+
   const handleLogout = async () => {
     try {
-      await logoutMutation();
-    } catch (err) {
-      console.error("Помилка під час виходу на сервері:", err);
+      const refreshToken = localStorage.getItem('refreshToken');
+      if (refreshToken) {
+        await logout({ variables: { refreshToken } });
+      }
+    } catch {
+      // Clear local session even if remote revocation fails
     } finally {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('userEmail');
-
       window.location.href = '/login';
     }
   };
 
+  const navItems = [
+    { to: '/dashboard', label: 'Дашборд', match: (p: string) => p === '/dashboard' },
+    { to: '/projects', label: 'Проєкти', match: (p: string) => p.startsWith('/projects') },
+    ...(currentUser?.isAdmin
+      ? [{ to: '/adminPanel', label: 'Адмін-панель', match: (p: string) => p.startsWith('/adminPanel') }]
+      : []),
+  ];
+
   return (
-    <header className="bg-bg-card shadow-sm border-b border-gray-200 sticky top-0 z-10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Логотип / Назва */}
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white">
-            <Check className="w-5 h-5" />
-          </div>
-          <span className="text-xl font-bold text-text-main">TaskTracker</span>
-        </div>
+    <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
+      <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-6">
+        <Link
+          to="/dashboard"
+          onClick={() => setMobileMenuOpen(false)}
+          className="font-bold text-blue-600 flex items-center gap-2 shrink-0"
+        >
+          <LogoMark className="w-7 h-7" />
+          <span>TaskTracker</span>
+        </Link>
 
-        {/* Навігація */}
-        <nav className="hidden md:flex gap-6">
-          <Link to="/dashboard" className="text-text-main hover:text-primary font-medium transition">
-            Дашборд
-          </Link>
-
-          <Link to="/projects" className="text-text-main hover:text-primary font-medium transition">
-            Проєкти
-          </Link>
-
-          {data?.me?.isAdmin && (
-            <Link to="/adminPanel" className="text-text-main hover:text-primary font-medium transition">
-              Адмін-панель
-            </Link>
-          )}
-
+        <nav className="hidden md:flex items-center gap-1">
+          {navItems.map((item) => {
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                  active
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
 
+        <div className="ml-auto hidden md:flex items-center gap-3 text-sm">
+          {currentUser && (
+            <div className="text-right leading-tight">
+              <div className="font-medium text-slate-900">{currentUser.name}</div>
+              <div className="text-xs text-slate-500">
+                {currentUser.isAdmin ? 'Адміністратор' : 'Користувач'}
+              </div>
+            </div>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleLogout}
+            disabled={logoutLoading}
+          >
+            Вийти
+          </Button>
+        </div>
+
         <button
-          onClick={handleLogout}
-          className="px-4 py-2 text-sm font-medium text-danger hover:bg-danger-bg rounded-md transition"
+          type="button"
+          aria-label={mobileMenuOpen ? 'Закрити меню' : 'Відкрити меню'}
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          className="md:hidden ml-auto p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer"
         >
-          Вийти
+          {mobileMenuOpen ? <CloseIcon className="w-5 h-5" /> : <MenuIcon className="w-5 h-5" />}
         </button>
       </div>
+
+      {mobileMenuOpen && (
+        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
+          {navItems.map((item) => {
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm font-medium transition ${
+                  active
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+
+          <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between px-3 py-1.5">
+            <div className="text-sm leading-tight">
+              <div className="font-medium text-slate-900">{currentUser?.name || 'Користувач'}</div>
+              <div className="text-xs text-slate-500">
+                {currentUser?.isAdmin ? 'Адміністратор' : 'Користувач'}
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleLogout}
+              disabled={logoutLoading}
+            >
+              Вийти
+            </Button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
