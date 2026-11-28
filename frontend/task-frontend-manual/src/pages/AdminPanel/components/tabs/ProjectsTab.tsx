@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { GET_ADMIN_PROJECTS } from '../../../../graphql/queries/project/projectQuery';
 import { TOGGLE_PROJECT_ARCHIVE } from '../../../../graphql/mutations/project/projectMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
+import { formatHoursMinutes } from '../../../../utils/timeFormat';
 import { EyeIcon, LockIcon, TrashIcon, UnlockIcon } from '../../../../components/icons';
 import { Badge, Button, Card, Modal, useToast } from '../../../../components/ui';
 
@@ -62,9 +63,7 @@ export default function ProjectsTab() {
             isArchived: !project.isArchived,
           },
         });
-        showToast(
-          project.isArchived ? 'Проєкт розархівовано' : 'Проєкт заархівовано',
-        );
+        showToast(project.isArchived ? 'Проєкт розархівовано' : 'Проєкт заархівовано');
       } else {
         await deleteProject({
           variables: { projectId: project.id },
@@ -92,7 +91,7 @@ export default function ProjectsTab() {
 
   if (error) {
     return (
-      <Card className="p-4 text-sm text-red-600">
+      <Card className="p-4 text-sm text-rose-700 bg-rose-50 border-rose-200">
         {getFriendlyErrorMessage(error as CustomApolloError) ||
           'Не вдалося завантажити проєкти.'}
       </Card>
@@ -110,11 +109,11 @@ export default function ProjectsTab() {
         <table className="w-full text-sm">
           <thead className="text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
             <tr>
-              <th className="text-left font-medium px-4 py-2.5">Назва</th>
-              <th className="text-left font-medium px-4 py-2.5">Власник</th>
-              <th className="text-left font-medium px-4 py-2.5">Бюджет</th>
-              <th className="text-left font-medium px-4 py-2.5">Статус</th>
-              <th className="text-right font-medium px-4 py-2.5">Дії</th>
+              <th className="text-left font-medium px-3 py-2">Назва</th>
+              <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Власник</th>
+              <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Бюджет</th>
+              <th className="text-left font-medium px-3 py-2">Статус</th>
+              <th className="text-right font-medium px-3 py-2">Дії</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -127,66 +126,74 @@ export default function ProjectsTab() {
             ) : (
               projects.map((project) => (
                 <tr key={project.id} className="hover:bg-slate-50/50">
-                  <td className="px-4 py-3 font-medium text-slate-900">
-                    <div>{project.title}</div>
-                    {project.description && (
-                      <div className="text-xs text-slate-400 line-clamp-1 font-normal">
-                        {project.description}
-                      </div>
-                    )}
+                  <td className="px-3 py-2 font-medium text-slate-900 max-w-[11rem] sm:max-w-[14rem]">
+                    <div
+                      className="truncate"
+                      title={project.description ? `${project.title} — ${project.description}` : project.title}
+                    >
+                      {project.title}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="text-slate-800">{project.ownerName}</div>
-                    <div className="text-xs text-slate-400">{project.ownerEmail}</div>
+                  <td className="px-3 py-2 text-slate-600 hidden sm:table-cell max-w-[9rem]">
+                    <div
+                      className="truncate"
+                      title={`${project.ownerName} (${project.ownerEmail})`}
+                    >
+                      {project.ownerName}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                    {project.budgetCap ? `${project.budgetCap} год` : 'Не обмежено'}
+                  <td className="px-3 py-2 text-slate-600 whitespace-nowrap hidden md:table-cell">
+                    {project.budgetCap !== null && project.budgetCap > 0
+                      ? formatHoursMinutes(project.budgetCap)
+                      : 'Без ліміту'}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <Badge color={project.isArchived ? 'slate' : 'emerald'}>
                       {project.isArchived ? 'Архів' : 'Активний'}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/projects/${project.id}`)}
-                      title="Переглянути проєкт"
-                      aria-label={`Переглянути ${project.title}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
-                    >
-                      <EyeIcon className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction({ type: 'archive', project })}
-                      title={project.isArchived ? 'Розархівувати' : 'Архівувати'}
-                      aria-label={
-                        project.isArchived
-                          ? `Розархівувати ${project.title}`
-                          : `Архівувати ${project.title}`
-                      }
-                      className={`p-1.5 rounded-lg transition cursor-pointer ${
-                        project.isArchived
-                          ? 'text-emerald-600 hover:bg-emerald-50'
-                          : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'
-                      }`}
-                    >
-                      {project.isArchived ? (
-                        <UnlockIcon className="w-4 h-4" />
-                      ) : (
-                        <LockIcon className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction({ type: 'delete', project })}
-                      title="Видалити проєкт"
-                      aria-label={`Видалити ${project.title}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                    >
-                      <TrashIcon className="w-4 h-4" />
-                    </button>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/projects/${project.id}`)}
+                        title="Переглянути проєкт"
+                        aria-label={`Переглянути ${project.title}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                      >
+                        <EyeIcon className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingAction({ type: 'archive', project })}
+                        title={project.isArchived ? 'Розархівувати' : 'Архівувати'}
+                        aria-label={
+                          project.isArchived
+                            ? `Розархівувати ${project.title}`
+                            : `Архівувати ${project.title}`
+                        }
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                          project.isArchived
+                            ? 'text-emerald-600 hover:bg-emerald-50'
+                            : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'
+                        }`}
+                      >
+                        {project.isArchived ? (
+                          <UnlockIcon className="w-4 h-4" />
+                        ) : (
+                          <LockIcon className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingAction({ type: 'delete', project })}
+                        title="Видалити проєкт"
+                        aria-label={`Видалити ${project.title}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                      >
+                        <TrashIcon className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
