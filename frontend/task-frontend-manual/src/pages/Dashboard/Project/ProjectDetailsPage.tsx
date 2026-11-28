@@ -18,6 +18,7 @@ import {
 import { Badge, BudgetProgress, Button, Card } from '../../../components/ui';
 import { AddUserToProjectForm } from '../../Project/components/InviteExistingUserForm';
 import { ProjectMembersTable } from '../../Project/components/ProjectMembersTable';
+import { ProjectRolesPanel } from '../../Project/components/ProjectRolesPanel';
 import { EditProjectModal } from '../../Project/components/EditProjectModel';
 import { ProjectTasks } from './ProjectTasks';
 
@@ -302,6 +303,11 @@ export function ProjectDetailsPage() {
             projectId={project.id}
             isArchived={isArchived || isViewerOnly}
           />
+          <ProjectRolesPanel
+            projectId={project.id}
+            isArchived={isArchived}
+            canManageRoles={canEditProject}
+          />
         </div>
       )}
 
@@ -311,6 +317,7 @@ export function ProjectDetailsPage() {
         onSuccess={() => {
           refetchProject();
         }}
+        isAdmin={isAdmin}
         project={project}
       />
     </div>
