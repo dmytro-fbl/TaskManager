@@ -31,7 +31,7 @@ namespace TaskManager.API.Services
             _accessService = accessService;
         }
 
-        private async Task<Guid> CheckProjectAccessAsync(Guid taskId, Guid userId)
+        private async Task<(Guid ProjectId, Models.User User)> CheckReadAccessAsync(Guid taskId, Guid userId)
         {
             var task = await _taskRepository.GetTaskByIdAsync(taskId);
             if (task == null) throw new GraphQLException("Таску не знайдено.");
@@ -40,17 +40,24 @@ namespace TaskManager.API.Services
             if (user == null) throw new GraphQLException("Користувача не знайдено.");
             if (!user.IsActive) throw new GraphQLException("Ваш акаунт деактивовано.");
 
-            var hasAccess = user.IsAdmin || await _membershipRepository.IsUserInProjectAsync(task.ProjectId, userId);
+            return (task.ProjectId, user);
+        }
+
+        private async Task<Guid> CheckProjectAccessAsync(Guid taskId, Guid userId)
+        {
+            var (projectId, user) = await CheckReadAccessAsync(taskId, userId);
+
+            var hasAccess = user.IsAdmin || await _membershipRepository.IsUserInProjectAsync(projectId, userId);
 
             if (!hasAccess)
                 throw new GraphQLException("У вас немає доступу до цього проєкту.");
 
-            return task.ProjectId;
+            return projectId;
         }
 
         public async Task<IEnumerable<TaskComment>> GetCommentsByTaskIdAsync(Guid taskId, Guid userId)
         {
-            await CheckProjectAccessAsync(taskId, userId);
+            await CheckReadAccessAsync(taskId, userId);
             return await _commentRepository.GetByTaskIdAsync(taskId);
         }
 
@@ -59,7 +66,7 @@ namespace TaskManager.API.Services
             var comment = await _commentRepository.GetByIdAsync(commentId);
             if (comment == null) throw new GraphQLException("Коментар не знайдено.");
 
-            await CheckProjectAccessAsync(comment.TaskId, userId);
+            await CheckReadAccessAsync(comment.TaskId, userId);
             return await _commentRepository.GetVersionsAsync(commentId);
         }
 

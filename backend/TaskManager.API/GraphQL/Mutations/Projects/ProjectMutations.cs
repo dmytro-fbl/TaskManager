@@ -17,18 +17,25 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
         public async Task<Project> CreateProjectAsync(
             CreateProjectInput input,
             [Service] IProjectRepository projectRepository,
+            [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
-            var ownerId = claimsPrincipal.GetUserId();
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var ownerId = currentUser.Id;
 
-            if (string.IsNullOrWhiteSpace(input.Title))
+            if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length < 2)
             {
-                throw new GraphQLException("Назва проекту не може бути порожньою.");
+                throw new GraphQLException("Назва проекту має містити щонайменше 2 символи.");
             }
 
             if ((input.Description?.Trim().Length ?? 0) > 1000)
             {
                 throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
+            }
+
+            if (input.BudgetCap.HasValue && input.BudgetCap.Value < 0)
+            {
+                throw new GraphQLException("Бюджет не може бути від'ємним.");
             }
 
             if (input.Deadline.Date < DateTimeOffset.UtcNow.Date)
@@ -95,12 +102,30 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 currentProject.OwnerId,
                 "У вас немає прав на редагування цього проєкту.");
 
+            if (string.IsNullOrWhiteSpace(title) || title.Trim().Length < 2)
+            {
+                throw new GraphQLException("Назва проекту має містити щонайменше 2 символи.");
+            }
+
             if ((description?.Trim().Length ?? 0) > 1000)
             {
                 throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
             }
 
-            return await projectRepository.UpdateProjectAsync(projectId, title, description, budgetCap, deadline);
+            if (budgetCap.HasValue && budgetCap.Value < 0)
+            {
+                throw new GraphQLException("Бюджет не може бути від'ємним.");
+            }
+
+            if (deadline.HasValue
+                && deadline.Value.Date != currentProject.Deadline?.Date
+                && deadline.Value.Date < DateTimeOffset.UtcNow.Date)
+            {
+                throw new GraphQLException("Дедлайн не може бути встановлений у минулому.");
+            }
+
+            var trimmedDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            return await projectRepository.UpdateProjectAsync(projectId, title.Trim(), trimmedDescription, budgetCap, deadline);
         }
 
         [Authorize]

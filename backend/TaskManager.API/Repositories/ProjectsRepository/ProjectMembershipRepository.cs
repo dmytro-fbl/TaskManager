@@ -247,6 +247,7 @@ namespace TaskManager.API.Repositories.ProjectsRepository
                 var invitation = await connection.QuerySingleOrDefaultAsync<InvitationRow>(selectSql, new { token }, tx);
                 if (invitation is null || invitation.ExpiresAt <= DateTime.UtcNow || invitation.AcceptedAt is not null)
                 {
+                    await tx.RollbackAsync();
                     return false;
                 }
 
@@ -259,6 +260,7 @@ namespace TaskManager.API.Repositories.ProjectsRepository
                 var currentEmail = await connection.QuerySingleOrDefaultAsync<string?>(userSql, new { userId = currentUserId }, tx);
                 if (currentEmail is null)
                 {
+                    await tx.RollbackAsync();
                     return false;
                 }
 
