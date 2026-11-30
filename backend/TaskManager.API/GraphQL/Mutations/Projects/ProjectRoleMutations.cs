@@ -1,5 +1,4 @@
 ﻿using HotChocolate.Authorization;
-using Microsoft.AspNetCore.Identity;
 using System.Security.Claims;
 using TaskManager.API.Extensions;
 using TaskManager.API.Models.Constants;
@@ -19,16 +18,12 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             string projectRole,
             Guid? roleLabelId,
             [Service] IProjectMembershipRepository projectRepository,
-            [Service] IUserRepository userRepository,
             [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
             await accessService.EnsureProjectNotArchivedAsync(projectId);
-            var currentUser = await userRepository.GetUserByIdAsync(currentUserId);
-
-            if (currentUser == null)
-                throw new GraphQLException("Даний користувач не дійсний");
 
             if (currentUserId == userId)
             {

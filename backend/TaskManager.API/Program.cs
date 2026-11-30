@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Text;
+using System.Threading.RateLimiting;
 using TaskManager.API.DTOs.Dashboard;
 using TaskManager.API.GraphQL.Extensions;
 using TaskManager.API.Infrastructure;
@@ -43,6 +45,11 @@ namespace TaskManager.API
             // 2. DB
             DapperConfig.Configure();
             var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing.");
+            }
+
             builder.Services.AddNpgsqlDataSource(connectionString);
 
             // 3. Authentication (ОБОВ'ЯЗКОВО перед GraphQL)
@@ -68,12 +75,26 @@ namespace TaskManager.API
                     };
                 });
 
-            // 4. Authorization
+            // 4. Authorization & Rate Limiting & Health Checks
             builder.Services.AddAuthorization();
+            builder.Services.AddHealthChecks();
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.AddFixedWindowLimiter("graphql", limiterOptions =>
+                {
+                    limiterOptions.PermitLimit = 120;
+                    limiterOptions.Window = TimeSpan.FromMinutes(1);
+                    limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+                    limiterOptions.QueueLimit = 0;
+                });
+            });
 
             // 5. GraphQL
             builder.Services
                 .AddGraphQLServer()
+                .AddMaxExecutionDepthRule(10)
+                .DisableIntrospection(!builder.Environment.IsDevelopment())
                 .ModifyRequestOptions(opt =>
                 {
                     opt.IncludeExceptionDetails = builder.Environment.IsDevelopment();
@@ -104,8 +125,6 @@ namespace TaskManager.API
 
                 .AddTypeExtension<ProjectMembershipExtensions>()
 
-                .AddTypeExtension<WorklogMutations>()
-
                 .AddTypeExtension<TaskCommentQueries>()
                 .AddTypeExtension<TaskCommentMutations>()
 
@@ -133,12 +152,13 @@ namespace TaskManager.API
 
             app.UseHttpsRedirection();
             app.UseCors("AllowReact");
+            app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
 
-            app.MapGraphQL();
+            app.MapHealthChecks("/health");
+            app.MapGraphQL().RequireRateLimiting("graphql");
 
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
             try
             {
                 using var connection = new NpgsqlConnection(connectionString);
@@ -147,11 +167,11 @@ namespace TaskManager.API
                 using var command = new NpgsqlCommand("SELECT 1", connection);
                 var result = command.ExecuteScalar();
 
-                Console.WriteLine($"PostgreSQL працює! Результат: {result}");
+                app.Logger.LogInformation("PostgreSQL connection verified (SELECT 1 => {Result})", result);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Помилка підключення: {ex.Message}");
+                app.Logger.LogError(ex, "PostgreSQL startup connection check failed");
             }
 
             app.Run();

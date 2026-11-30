@@ -1,10 +1,9 @@
 ﻿using System.Security.Claims;
 using HotChocolate;
 using HotChocolate.Authorization;
-using TaskManager.API.Extensions;
 using TaskManager.API.Models.Constants;
-using TaskManager.API.Repositories;
 using TaskManager.API.Repositories.ProjectsRepository;
+using TaskManager.API.Repositories.TasksRepository;
 using TaskManager.API.Services;
 
 namespace TaskManager.API.GraphQL.Mutations.Projects
@@ -19,11 +18,15 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             string projectRole,
             Guid? roleLabelId,
             [Service] IProjectMembershipRepository projectRepository,
+            [Service] ITaskRepository taskRepository,
             [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
-            var inviterUserId = claimsPrincipal.GetUserId();
             await accessService.EnsureProjectNotArchivedAsync(projectId);
+            var inviter = await accessService.EnsureProjectManagerOrAdminAsync(
+                claimsPrincipal,
+                projectId,
+                deniedMessage: "Тільки менеджер проєкту або адміністратор може запрошувати користувачів.");
 
             if (string.IsNullOrWhiteSpace(email))
             {
@@ -42,17 +45,20 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Невірна роль у проєкті. Дозволені: manager або contributor.");
             }
 
-            var isUserInProject = await projectRepository.IsUserInProjectAsync(projectId, inviterUserId);
-            if (!isUserInProject)
+            if (roleLabelId.HasValue)
             {
-                throw new GraphQLException("У вас немає прав запрошувати користувачів до цього проєкту.");
+                var isValidRole = await taskRepository.IsRoleInProjectAsync(projectId, roleLabelId.Value);
+                if (!isValidRole)
+                {
+                    throw new GraphQLException("Вказана роль не належить цьому проєкту.");
+                }
             }
 
             var result = await projectRepository.CreateProjectInvitationForExistingUserAsync(
                 projectId,
                 email,
                 projectRole,
-                inviterUserId,
+                inviter.Id,
                 roleLabelId
             );
 
@@ -68,11 +74,12 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
         public async Task<bool> AcceptProjectInviteAsync(
             string token,
             [Service] IProjectMembershipRepository projectRepository,
+            [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
 
-            var success = await projectRepository.AcceptProjectInvitationAsync(token, currentUserId);
+            var success = await projectRepository.AcceptProjectInvitationAsync(token, currentUser.Id);
             if (!success)
             {
                 throw new GraphQLException("Запрошення недійсне або термін його дії минув.");
@@ -87,12 +94,14 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             string email,
             string projectRole,
             [Service] IProjectMembershipRepository projectRepository,
-            [Service] IUserRepository userRepository,
             [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
-            var inviterUserId = claimsPrincipal.GetUserId();
             await accessService.EnsureProjectNotArchivedAsync(projectId);
+            await accessService.EnsureProjectManagerOrAdminAsync(
+                claimsPrincipal,
+                projectId,
+                deniedMessage: "Тільки менеджер проєкту або адміністратор може додавати користувачів.");
 
             if (string.IsNullOrWhiteSpace(email))
             {
@@ -109,18 +118,6 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             if (!ProjectRoles.Allowed.Contains(projectRole))
             {
                 throw new GraphQLException("Невірна роль у проєкті. Дозволені: manager або contributor.");
-            }
-
-            var currentUser = await userRepository.GetUserByIdAsync(inviterUserId);
-            if (currentUser == null)
-            {
-                throw new GraphQLException("Поточного користувача не знайдено.");
-            }
-
-            var isUserInProject = await projectRepository.IsUserInProjectAsync(projectId, inviterUserId);
-            if (!isUserInProject && !currentUser.IsAdmin)
-            {
-                throw new GraphQLException("Тільки адміністратор або учасник проєкту може додавати користувачів.");
             }
 
             return await projectRepository.InviteUserToProjectAsync(projectId, email, projectRole);

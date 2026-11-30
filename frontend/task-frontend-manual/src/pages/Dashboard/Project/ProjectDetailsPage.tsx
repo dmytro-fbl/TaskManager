@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@apollo/client/react';
 import {
-  GET_MY_PROJECTS_DASHBOARD,
   GET_PROJECT_DETAILS,
   GET_PROJECT_MEMBERSHIPS,
 } from '../../../graphql/queries/project/projectQuery';
@@ -30,6 +29,7 @@ interface ProjectDetails {
   title: string;
   description?: string | null;
   budgetCap?: number | null;
+  usedHours: number;
   deadline?: string | null;
   status: string;
   ownerId?: string | null;
@@ -41,11 +41,6 @@ interface ProjectMembership {
   id: string;
   userId: string;
   projectRole: string;
-}
-
-interface DashboardSummary {
-  id: string;
-  usedHours: number;
 }
 
 function getDeadlineBadge(deadline?: string | null, isArchived?: boolean) {
@@ -88,12 +83,6 @@ export function ProjectDetailsPage() {
   }>(GET_PROJECT_MEMBERSHIPS, {
     variables: { projectId: id },
     skip: !id,
-    fetchPolicy: 'cache-and-network',
-  });
-
-  const { data: dashboardData } = useQuery<{
-    myProjectsDashboard: DashboardSummary[];
-  }>(GET_MY_PROJECTS_DASHBOARD, {
     fetchPolicy: 'cache-and-network',
   });
 
@@ -150,9 +139,7 @@ export function ProjectDetailsPage() {
     isAdmin || project.ownerId === currentUserId || userProjectRole === 'manager';
   const isViewerOnly = !hasFullAccess;
 
-  const usedHours = roundHours(
-    dashboardData?.myProjectsDashboard?.find((item) => item.id === project.id)?.usedHours ?? 0,
-  );
+  const usedHours = roundHours(project.usedHours ?? 0);
   const allocatedHours = roundHours(project.budgetCap ?? 0);
   const remainingHours = roundHours(Math.max(allocatedHours - usedHours, 0));
 

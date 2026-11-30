@@ -42,10 +42,16 @@ namespace TaskManager.API.Repositories.ProjectsRepository
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT id, title, COALESCE(description, '') AS description, budget_cap, deadline,
-                       status, owner_id, is_archived, created_at, updated_at
-                FROM app.projects
-                WHERE id = @projectId;";
+                SELECT p.id, p.title, COALESCE(p.description, '') AS description, p.budget_cap, p.deadline,
+                       p.status, p.owner_id, p.is_archived, p.created_at, p.updated_at,
+                       COALESCE((
+                           SELECT SUM(w.hours_spent)
+                           FROM app.tasks t
+                           JOIN app.worklogs w ON w.task_id = t.id
+                           WHERE t.project_id = p.id
+                       ), 0) AS used_hours
+                FROM app.projects p
+                WHERE p.id = @projectId;";
 
             return await connection.QuerySingleOrDefaultAsync<Project>(sql, new { projectId });
         }
@@ -55,8 +61,14 @@ namespace TaskManager.API.Repositories.ProjectsRepository
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT DISTINCT p.id, p.title, COALESCE(p.description, '') AS description, p.budget_cap,
-                                p.status, p.owner_id, p.is_archived, p.created_at, p.updated_at
+                SELECT p.id, p.title, COALESCE(p.description, '') AS description, p.budget_cap, p.deadline,
+                       p.status, p.owner_id, p.is_archived, p.created_at, p.updated_at,
+                       COALESCE((
+                           SELECT SUM(w.hours_spent)
+                           FROM app.tasks t
+                           JOIN app.worklogs w ON w.task_id = t.id
+                           WHERE t.project_id = p.id
+                       ), 0) AS used_hours
                 FROM app.projects p
                 INNER JOIN app.project_memberships pm ON p.id = pm.project_id
                 WHERE pm.user_id = @userId

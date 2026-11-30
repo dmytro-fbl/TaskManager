@@ -132,7 +132,7 @@ namespace TaskManager.API.Repositories
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT id, name, is_admin, email, refresh_token, refresh_token_expiry_time
+                SELECT id, name, is_admin, is_active, email, refresh_token, refresh_token_expiry_time
                 FROM app.users
                 WHERE id = @id;";
 
@@ -176,6 +176,20 @@ namespace TaskManager.API.Repositories
                 WHERE id = @userId;";
 
             return await connection.ExecuteAsync(sql, new { userId, refreshToken, expiryTime }) > 0;
+        }
+
+        public async Task<bool> UpdatePasswordHashAsync(Guid userId, string passwordHash, string passwordSalt)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            const string sql = @"
+                UPDATE app.users
+                SET password_hash = @passwordHash,
+                    password_salt = @passwordSalt,
+                    updated_at = now()
+                WHERE id = @userId;";
+
+            return await connection.ExecuteAsync(sql, new { userId, passwordHash, passwordSalt }) > 0;
         }
 
         public async Task<IEnumerable<User>> GetUsersPendingInviteAsync()

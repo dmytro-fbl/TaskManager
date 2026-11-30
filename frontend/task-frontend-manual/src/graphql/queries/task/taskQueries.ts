@@ -6,7 +6,7 @@ export const GET_PROJECT_TASKS = gql`
             id
             projectId
             authorId
-            assigneeId
+            assigneeIds
             statusId
             title
             notes
@@ -50,7 +50,9 @@ export const GET_TASK_ASSIGNMENTS = gql`
         taskAssignments(taskId: $taskId) {
             id
             userId
+            userName
             roleId
+            roleName
             estimatedHours
         }
     }

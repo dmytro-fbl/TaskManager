@@ -89,10 +89,13 @@ namespace TaskManager.API.Repositories.TasksRepository
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT id, task_id, user_id, role_id, estimated_hours, assigned_by, assigned_at
-                FROM app.task_assignments
-                WHERE task_id = @taskId
-                ORDER BY assigned_at;";
+                SELECT ta.id, ta.task_id, ta.user_id, u.name AS user_name,
+                       ta.role_id, prl.name AS role_name, ta.estimated_hours, ta.assigned_by, ta.assigned_at
+                FROM app.task_assignments ta
+                JOIN app.users u ON u.id = ta.user_id
+                LEFT JOIN app.project_role_labels prl ON prl.id = ta.role_id
+                WHERE ta.task_id = @taskId
+                ORDER BY ta.assigned_at;";
 
             return await connection.QueryAsync<TaskAssignment>(sql, new { taskId });
         }
@@ -151,10 +154,16 @@ namespace TaskManager.API.Repositories.TasksRepository
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                UPDATE app.tasks
+                UPDATE app.tasks t
                 SET status_id = @statusId,
+                    completed_at = CASE
+                        WHEN ps.is_final THEN COALESCE(t.completed_at, @updatedAt)
+                        ELSE NULL
+                    END,
                     updated_at = @updatedAt
-                WHERE id = @taskId;";
+                FROM app.project_statuses ps
+                WHERE t.id = @taskId
+                  AND ps.id = @statusId;";
 
             return await connection.ExecuteAsync(sql, new
             {
@@ -228,8 +237,23 @@ namespace TaskManager.API.Repositories.TasksRepository
             var now = DateTimeOffset.UtcNow;
 
             const string sql = @"
-                INSERT INTO app.worklogs (task_id, user_id, hours_spent, log_date, description, created_at)
-                VALUES (@taskId, @userId, @hoursSpent, @logDate, @description, @createdAt);";
+                INSERT INTO app.worklogs (task_id, user_id, role_label_id, hours_spent, log_date, description, created_at)
+                VALUES (
+                    @taskId,
+                    @userId,
+                    COALESCE(
+                        (SELECT role_id FROM app.task_assignments WHERE task_id = @taskId AND user_id = @userId LIMIT 1),
+                        (SELECT pm.role_label_id
+                         FROM app.tasks t
+                         JOIN app.project_memberships pm ON pm.project_id = t.project_id AND pm.user_id = @userId
+                         WHERE t.id = @taskId
+                         LIMIT 1)
+                    ),
+                    @hoursSpent,
+                    @logDate,
+                    @description,
+                    @createdAt
+                );";
 
             return await connection.ExecuteAsync(sql, new
             {
@@ -350,17 +374,6 @@ namespace TaskManager.API.Repositories.TasksRepository
                 );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { projectId, roleId });
-        }
-
-        public async Task AddProjectHoursAsync(Guid projectId, Guid userId, decimal hours, string? roleLabelName = null)
-        {
-            await using var connection = await _dataSource.OpenConnectionAsync();
-
-            const string sql = @"
-                INSERT INTO app.project_hours (project_id, user_id, hours, role_label_name, created_at)
-                VALUES (@projectId, @userId, @hours, @roleLabelName, now());";
-
-            await connection.ExecuteAsync(sql, new { projectId, userId, hours, roleLabelName });
         }
     }
 }

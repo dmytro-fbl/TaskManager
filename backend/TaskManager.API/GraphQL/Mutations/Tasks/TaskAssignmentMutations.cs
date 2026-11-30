@@ -24,8 +24,6 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
-
             if (estimatedHours <= 0)
             {
                 throw new GraphQLException(
@@ -42,14 +40,8 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
 
             await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
 
-            var currentUser = await userRepository.GetUserByIdAsync(
-                currentUserId
-            );
-
-            if (currentUser == null)
-            {
-                throw new GraphQLException("Поточного користувача не знайдено.");
-            }
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
 
             var currentUserRole = await projectRepository.GetUserProjectRoleAsync(
                 task.ProjectId,
@@ -136,7 +128,9 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
                 throw new GraphQLException("Кількість годин має бути більшою за нуль.");
             }
 
-            var currentUserId = claimsPrincipal.GetUserId();
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
+
             var task = await taskRepository.GetTaskByIdAsync(taskId);
             if (task == null)
             {
@@ -144,12 +138,6 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             }
 
             await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
-
-            var currentUser = await userRepository.GetUserByIdAsync(currentUserId);
-            if (currentUser == null)
-            {
-                throw new GraphQLException("Поточного користувача не знайдено.");
-            }
 
             var currentUserRole = await projectRepository.GetUserProjectRoleAsync(task.ProjectId, currentUserId);
             if (!currentUser.IsAdmin && currentUserRole != ProjectRoles.Manager)
@@ -185,7 +173,8 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
 
             var task = await taskRepository.GetTaskByIdAsync(taskId);
 
@@ -195,15 +184,6 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             }
 
             await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
-
-            var currentUser = await userRepository.GetUserByIdAsync(
-                currentUserId
-            );
-
-            if (currentUser == null)
-            {
-                throw new GraphQLException("Поточного користувача не знайдено.");
-            }
 
             var currentUserRole = await projectRepository.GetUserProjectRoleAsync(
                 task.ProjectId,

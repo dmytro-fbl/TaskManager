@@ -96,7 +96,8 @@ namespace TaskManager.API.Repositories.ProjectsRepository
                     JOIN app.project_memberships pm ON pm.project_id = p.id
                     LEFT JOIN app.tasks t ON t.project_id = p.id
                     LEFT JOIN app.worklogs w ON w.task_id = t.id
-                    LEFT JOIN app.project_role_labels prl ON w.role_label_id = prl.id
+                    LEFT JOIN app.task_assignments ta ON ta.task_id = w.task_id AND ta.user_id = w.user_id
+                    LEFT JOIN app.project_role_labels prl ON COALESCE(w.role_label_id, ta.role_id) = prl.id
                     WHERE pm.user_id = @userId
                       AND pm.project_role = 'manager'
                       AND p.is_archived = false

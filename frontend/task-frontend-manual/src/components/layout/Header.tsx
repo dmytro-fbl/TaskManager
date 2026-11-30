@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { GET_ME_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
 import { LOGOUT_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
 import { CloseIcon, LogoMark, MenuIcon } from '../icons';
@@ -17,6 +17,8 @@ export interface GetMeData {
 
 export default function Header() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const apolloClient = useApolloClient();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { data } = useQuery<GetMeData>(GET_ME_QUERY);
@@ -26,9 +28,9 @@ export default function Header() {
 
   const handleLogout = async () => {
     try {
-      const refreshToken = localStorage.getItem('refreshToken');
-      if (refreshToken) {
-        await logout({ variables: { refreshToken } });
+      const accessToken = localStorage.getItem('accessToken');
+      if (accessToken) {
+        await logout();
       }
     } catch {
       // Clear local session even if remote revocation fails
@@ -36,7 +38,8 @@ export default function Header() {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('userEmail');
-      window.location.href = '/login';
+      await apolloClient.clearStore();
+      navigate('/login', { replace: true });
     }
   };
 

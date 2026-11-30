@@ -10,6 +10,7 @@
         public Guid OwnerId { get; set; }
         public bool IsArchived { get; set; } = false;
         public DateTimeOffset? Deadline { get; set; }
+        public decimal UsedHours { get; set; }
         public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
         public DateTimeOffset UpdatedAt { get; set; }
 
