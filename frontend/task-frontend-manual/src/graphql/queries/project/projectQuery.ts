@@ -44,6 +44,7 @@ export const GET_PROJECT_DETAILS = gql`
       title
       description
       budgetCap
+      usedHours
       deadline
       status
       ownerId
@@ -84,6 +85,8 @@ export const GET_PROJECTS = gql`
       title
       description
       budgetCap
+      usedHours
+      deadline
       status
       ownerId
       isArchived

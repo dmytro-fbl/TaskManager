@@ -14,6 +14,7 @@ interface ProjectItem {
   title: string;
   description?: string | null;
   budgetCap?: number | null;
+  usedHours?: number;
   status: string;
   isArchived: boolean;
   createdAt: string;
@@ -159,7 +160,7 @@ export function ProjectsPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filteredProjects.map((project) => {
             const summary = dashboardByProjectId.get(project.id);
-            const usedHours = summary?.usedHours ?? 0;
+            const usedHours = project.usedHours ?? summary?.usedHours ?? 0;
 
             return (
               <Link key={project.id} to={`/projects/${project.id}`} className="block group min-w-0">
@@ -168,7 +169,7 @@ export function ProjectsPage() {
                     <h2 className="font-semibold text-slate-900 leading-snug group-hover:text-blue-600 transition break-words [overflow-wrap:anywhere] min-w-0">
                       {project.title}
                     </h2>
-                    {getCardBadge(project, summary?.usedHours)}
+                    {getCardBadge(project, usedHours)}
                   </div>
 
                   {project.description ? (
