@@ -1,5 +1,4 @@
 ﻿using HotChocolate.Authorization;
-using Microsoft.AspNetCore.Identity;
 using System.Security.Claims;
 using TaskManager.API.Extensions;
 using TaskManager.API.Models.Constants;

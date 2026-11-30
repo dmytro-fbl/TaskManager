@@ -43,6 +43,11 @@ namespace TaskManager.API
             // 2. DB
             DapperConfig.Configure();
             var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing.");
+            }
+
             builder.Services.AddNpgsqlDataSource(connectionString);
 
             // 3. Authentication (ОБОВ'ЯЗКОВО перед GraphQL)
