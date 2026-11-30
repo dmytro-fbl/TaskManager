@@ -6,7 +6,7 @@ export const GET_PROJECT_TASKS = gql`
             id
             projectId
             authorId
-            assigneeId
+            assigneeIds
             statusId
             title
             notes

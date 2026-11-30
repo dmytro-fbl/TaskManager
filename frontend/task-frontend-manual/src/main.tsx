@@ -8,8 +8,10 @@ import App from './App.tsx'
 import './index.css'
 import { ToastProvider } from './components/ui'
 
+const GRAPHQL_URI = import.meta.env.VITE_API_URL || 'https://localhost:7190/graphql';
+
 const httpLink = createHttpLink({
-  uri: 'https://localhost:7190/graphql'
+  uri: GRAPHQL_URI,
 });
 
 const authLink = setContext((_, { headers }) => {
@@ -78,7 +80,7 @@ const errorLink = onError((errorOptions: any) => {
           return;
         }
 
-        fetch('https://localhost:7190/graphql', {
+        fetch(GRAPHQL_URI, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
