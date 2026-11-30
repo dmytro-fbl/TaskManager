@@ -38,6 +38,7 @@ namespace TaskManager.API.Services
 
             var user = await _userRepository.GetUserByIdAsync(userId);
             if (user == null) throw new GraphQLException("Користувача не знайдено.");
+            if (!user.IsActive) throw new GraphQLException("Ваш акаунт деактивовано.");
 
             var hasAccess = user.IsAdmin || await _membershipRepository.IsUserInProjectAsync(task.ProjectId, userId);
 

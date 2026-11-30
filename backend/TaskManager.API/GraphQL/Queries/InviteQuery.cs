@@ -25,7 +25,17 @@ namespace TaskManager.API.GraphQL.Queries
         {
             var userId = claimsPrincipal.GetUserId();
             var user = await userRepository.GetUserByIdAsync(userId);
-            return user ?? throw new GraphQLException("Користувача не знайдено");
+            if (user == null)
+            {
+                throw new GraphQLException("Користувача не знайдено");
+            }
+
+            if (!user.IsActive)
+            {
+                throw new GraphQLException("Ваш акаунт деактивовано");
+            }
+
+            return user;
         }
     }
 }

@@ -18,10 +18,11 @@ namespace TaskManager.API.GraphQL.Queries
         [Authorize]
         public async Task<IEnumerable<Project>> GetMyProjectsAsync(
             ClaimsPrincipal claimsPrincipal,
-            [Service] IProjectRepository projectRepository)
+            [Service] IProjectRepository projectRepository,
+            [Service] IAccessService accessService)
         {
-            var userId = claimsPrincipal.GetUserId();
-            return await projectRepository.GetUserProjectsAsync(userId);
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            return await projectRepository.GetUserProjectsAsync(currentUser.Id);
         }
 
         [Authorize]

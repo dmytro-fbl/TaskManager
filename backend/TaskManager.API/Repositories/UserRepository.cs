@@ -132,7 +132,7 @@ namespace TaskManager.API.Repositories
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT id, name, is_admin, email, refresh_token, refresh_token_expiry_time
+                SELECT id, name, is_admin, is_active, email, refresh_token, refresh_token_expiry_time
                 FROM app.users
                 WHERE id = @id;";
 

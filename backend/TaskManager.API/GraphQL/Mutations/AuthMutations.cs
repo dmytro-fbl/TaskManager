@@ -27,6 +27,11 @@ namespace TaskManager.API.GraphQL.Mutations
                 throw new GraphQLException("Не вілідний токен оновлення");
             }
 
+            if (!user.IsActive)
+            {
+                throw new GraphQLException("Ваш акаунт деактивовано.");
+            }
+
             if (user.RefreshTokenExpiryTime == null || user.RefreshTokenExpiryTime < DateTime.UtcNow)
             {
                 throw new GraphQLException("Час дії оновлення токена вичерпано. Увійдіть у систему");

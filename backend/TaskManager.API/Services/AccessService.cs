@@ -29,7 +29,17 @@ namespace TaskManager.API.Services
             var userId = claimsPrincipal.GetUserId();
             var user = await _userRepository.GetUserByIdAsync(userId);
 
-            return user ?? throw new GraphQLException("Користувача не знайдено.");
+            if (user == null)
+            {
+                throw new GraphQLException("Користувача не знайдено.");
+            }
+
+            if (!user.IsActive)
+            {
+                throw new GraphQLException("Ваш акаунт деактивовано.");
+            }
+
+            return user;
         }
 
         public async Task<User> EnsureAdminAsync(ClaimsPrincipal claimsPrincipal, string? deniedMessage = null)

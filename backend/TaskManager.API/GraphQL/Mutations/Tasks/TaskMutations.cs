@@ -23,13 +23,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var userId = claimsPrincipal.GetUserId();
-            var currentUser = await userRepository.GetUserByIdAsync(userId);
-
-            if (currentUser == null)
-            {
-                throw new GraphQLException("Користувача не знайдено.");
-            }
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var userId = currentUser.Id;
 
             await accessService.EnsureProjectNotArchivedAsync(input.ProjectId);
 
@@ -115,18 +110,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
-
-            var currentUser = await userRepository.GetUserByIdAsync(
-                currentUserId
-            );
-
-            if (currentUser == null)
-            {
-                throw new GraphQLException(
-                    "Користувача не знайдено."
-                );
-            }
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
 
             var task = await taskRepository.GetTaskByIdAsync(taskId);
 
@@ -191,8 +176,6 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
-
             var existingTask = await taskRepository.GetTaskByIdAsync(input.TaskId);
 
             if (existingTask == null)
@@ -200,9 +183,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
 
             await accessService.EnsureProjectNotArchivedAsync(existingTask.ProjectId);
 
-            var currentUser = await userRepository.GetUserByIdAsync(currentUserId);
-            if (currentUser == null)
-                throw new GraphQLException("Користувача не знайдено.");
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = currentUser.Id;
 
             var hasAccess = currentUser.IsAdmin || await membershipRepository.IsUserInProjectAsync(existingTask.ProjectId, currentUserId);
 
@@ -239,10 +221,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             if (input.HoursSpent <= 0)
                 throw new GraphQLException("Вкажіть коректний час.");
 
-            var currentUserId = claimsPrincipal.GetUserId();
-            var user = await userRepository.GetUserByIdAsync(currentUserId);
-            if (user == null)
-                throw new GraphQLException("Користувача не знайдено.");
+            var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = user.Id;
             
             var existingTask = await taskRepository.GetTaskByIdAsync(input.TaskId);
             if (existingTask == null)
@@ -268,10 +248,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             if (input.HoursSpent <= 0)
                 throw new GraphQLException("Кількість годин повинна бути більше 0.");
 
-            var currentUserId = claimsPrincipal.GetUserId();
-            var user = await userRepository.GetUserByIdAsync(currentUserId);
-            if (user == null)
-                throw new GraphQLException("Користувача не знайдено.");
+            var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = user.Id;
 
             var worklog = await taskRepository.GetWorkLogByIdAsync(input.WorkLogId);
             if (worklog == null)
@@ -295,10 +273,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            var currentUserId = claimsPrincipal.GetUserId();
-            var user = await userRepository.GetUserByIdAsync(currentUserId);
-            if (user == null)
-                throw new GraphQLException("Користувача не знайдено.");
+            var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var currentUserId = user.Id;
 
             var worklog = await taskRepository.GetWorkLogByIdAsync(workLogId);
             if (worklog == null)
@@ -323,10 +299,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IProjectMembershipRepository membershipRepository,
             [Service] IAccessService accessService)
         {
-            var userId = claimsPrincipal.GetUserId();
-            var currentUser = await userRepository.GetUserByIdAsync(userId);
-            if (currentUser == null)
-                throw new GraphQLException("Користувача не знайдено.");
+            var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
+            var userId = currentUser.Id;
 
             var task = await taskRepository.GetTaskByIdAsync(taskId);
 
