@@ -10,10 +10,5 @@
         public DateTime? StartDate { get; set; }
 
         public DateTime? DueDate { get; set; }
-
-        public decimal? EstimatedBudget { get; set; }
-
-        public string? EstimatedUnit { get; set; }
-
     }
 }

@@ -109,8 +109,6 @@ namespace TaskManager.API
 
                 .AddTypeExtension<ProjectMembershipExtensions>()
 
-                .AddTypeExtension<WorklogMutations>()
-
                 .AddTypeExtension<TaskCommentQueries>()
                 .AddTypeExtension<TaskCommentMutations>()
 

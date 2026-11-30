@@ -212,12 +212,6 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length < 2)
                 throw new GraphQLException("Назва таски має бути довшою за 2 символи.");
 
-            if (input.EstimatedBudget.HasValue && input.EstimatedBudget < 0)
-                throw new GraphQLException("Бюджет не може бути від'ємним.");
-
-            if (input.EstimatedBudget.HasValue && input.EstimatedBudget > 1000000)
-                throw new GraphQLException("Бюджет перевищує максимально допустиме значення.");
-
             if (!TaskPriorities.Allowed.Contains(input.Priority.Trim()))
                 throw new GraphQLException("Невірний пріоритет таски.");
 

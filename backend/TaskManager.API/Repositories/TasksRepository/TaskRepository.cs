@@ -351,16 +351,5 @@ namespace TaskManager.API.Repositories.TasksRepository
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { projectId, roleId });
         }
-
-        public async Task AddProjectHoursAsync(Guid projectId, Guid userId, decimal hours, string? roleLabelName = null)
-        {
-            await using var connection = await _dataSource.OpenConnectionAsync();
-
-            const string sql = @"
-                INSERT INTO app.project_hours (project_id, user_id, hours, role_label_name, created_at)
-                VALUES (@projectId, @userId, @hours, @roleLabelName, now());";
-
-            await connection.ExecuteAsync(sql, new { projectId, userId, hours, roleLabelName });
-        }
     }
 }
