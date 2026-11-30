@@ -228,8 +228,23 @@ namespace TaskManager.API.Repositories.TasksRepository
             var now = DateTimeOffset.UtcNow;
 
             const string sql = @"
-                INSERT INTO app.worklogs (task_id, user_id, hours_spent, log_date, description, created_at)
-                VALUES (@taskId, @userId, @hoursSpent, @logDate, @description, @createdAt);";
+                INSERT INTO app.worklogs (task_id, user_id, role_label_id, hours_spent, log_date, description, created_at)
+                VALUES (
+                    @taskId,
+                    @userId,
+                    COALESCE(
+                        (SELECT role_id FROM app.task_assignments WHERE task_id = @taskId AND user_id = @userId LIMIT 1),
+                        (SELECT pm.role_label_id
+                         FROM app.tasks t
+                         JOIN app.project_memberships pm ON pm.project_id = t.project_id AND pm.user_id = @userId
+                         WHERE t.id = @taskId
+                         LIMIT 1)
+                    ),
+                    @hoursSpent,
+                    @logDate,
+                    @description,
+                    @createdAt
+                );";
 
             return await connection.ExecuteAsync(sql, new
             {
