@@ -40,6 +40,12 @@ namespace TaskManager.API.Services
                 throw new GraphQLException("Неправильний email або пароль");
             }
 
+            if (PasswordHasher.NeedsRehash(user.PasswordHash))
+            {
+                PasswordHasher.CreatePasswordHash(request.Password, out var newHash, out var newSalt);
+                await _userRepository.UpdatePasswordHashAsync(user.Id, newHash, newSalt);
+            }
+
             var accessToken = _tokenService.CreateToken(user);
             var refreshToken = _tokenService.GenerateRefreshToken();
 

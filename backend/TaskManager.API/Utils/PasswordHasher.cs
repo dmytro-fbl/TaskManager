@@ -7,27 +7,95 @@ namespace TaskManager.API.Utils
 {
     public static class PasswordHasher
     {
+        private const string Pbkdf2Prefix = "$pbkdf2-sha512$v1$";
+        private const int DefaultIterations = 100_000;
+        private const int SaltSizeBytes = 16;
+        private const int HashSizeBytes = 64;
+
         public static void CreatePasswordHash(string password, out string passwordHash, out string passwordSalt)
         {
-            using (var hmac = new HMACSHA512())
-            {
-                passwordSalt = Convert.ToBase64String(hmac.Key);
+            var saltBytes = RandomNumberGenerator.GetBytes(SaltSizeBytes);
+            var hashBytes = Rfc2898DeriveBytes.Pbkdf2(
+                Encoding.UTF8.GetBytes(password),
+                saltBytes,
+                DefaultIterations,
+                HashAlgorithmName.SHA512,
+                HashSizeBytes);
 
-                passwordHash = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(password)));
-            }
+            passwordSalt = Convert.ToBase64String(saltBytes);
+            passwordHash = $"{Pbkdf2Prefix}{DefaultIterations}${Convert.ToBase64String(hashBytes)}";
+        }
+
+        public static bool NeedsRehash(string storedHash)
+        {
+            return !storedHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal);
         }
 
         public static bool VerifyPasswordHash(string password, string storedHash, string storedSalt)
         {
-            var saltBytes = Convert.FromBase64String(storedSalt);
-
-            using (var hmac = new HMACSHA512(saltBytes))
+            if (string.IsNullOrEmpty(storedHash) || string.IsNullOrEmpty(storedSalt))
             {
-                var computedHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(password));
-                var computedHashString = Convert.ToBase64String(computedHash);
+                return false;
+            }
 
-                return computedHashString == storedHash;
-            } 
+            byte[] saltBytes;
+            try
+            {
+                saltBytes = Convert.FromBase64String(storedSalt);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+
+            if (storedHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal))
+            {
+                var payload = storedHash[Pbkdf2Prefix.Length..];
+                var separatorIndex = payload.IndexOf('$');
+                if (separatorIndex <= 0)
+                {
+                    return false;
+                }
+
+                if (!int.TryParse(payload[..separatorIndex], out var iterations) || iterations <= 0)
+                {
+                    return false;
+                }
+
+                byte[] expectedHash;
+                try
+                {
+                    expectedHash = Convert.FromBase64String(payload[(separatorIndex + 1)..]);
+                }
+                catch (FormatException)
+                {
+                    return false;
+                }
+
+                var computedHash = Rfc2898DeriveBytes.Pbkdf2(
+                    Encoding.UTF8.GetBytes(password),
+                    saltBytes,
+                    iterations,
+                    HashAlgorithmName.SHA512,
+                    expectedHash.Length);
+
+                return CryptographicOperations.FixedTimeEquals(computedHash, expectedHash);
+            }
+
+            // Legacy HMACSHA512 verification for existing accounts
+            byte[] legacyExpectedHash;
+            try
+            {
+                legacyExpectedHash = Convert.FromBase64String(storedHash);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+
+            using var hmac = new HMACSHA512(saltBytes);
+            var legacyComputedHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(password));
+            return CryptographicOperations.FixedTimeEquals(legacyComputedHash, legacyExpectedHash);
         }
     }
 }

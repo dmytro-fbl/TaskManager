@@ -178,6 +178,20 @@ namespace TaskManager.API.Repositories
             return await connection.ExecuteAsync(sql, new { userId, refreshToken, expiryTime }) > 0;
         }
 
+        public async Task<bool> UpdatePasswordHashAsync(Guid userId, string passwordHash, string passwordSalt)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            const string sql = @"
+                UPDATE app.users
+                SET password_hash = @passwordHash,
+                    password_salt = @passwordSalt,
+                    updated_at = now()
+                WHERE id = @userId;";
+
+            return await connection.ExecuteAsync(sql, new { userId, passwordHash, passwordSalt }) > 0;
+        }
+
         public async Task<IEnumerable<User>> GetUsersPendingInviteAsync()
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
