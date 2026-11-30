@@ -50,7 +50,9 @@ export const GET_TASK_ASSIGNMENTS = gql`
         taskAssignments(taskId: $taskId) {
             id
             userId
+            userName
             roleId
+            roleName
             estimatedHours
         }
     }
