@@ -97,7 +97,7 @@ export function TaskDetailsPage() {
   const projectQuery = useQuery<ProjectTaskContextData>(GET_PROJECT_DETAILS_FOR_TASK, {
     variables: { projectId },
     skip: !projectId,
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const assignmentsQuery = useQuery<{ taskAssignments: TaskAssignmentItem[] }>(
@@ -105,7 +105,7 @@ export function TaskDetailsPage() {
     {
       variables: { taskId },
       skip: !taskId,
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'cache-and-network',
     },
   );
 

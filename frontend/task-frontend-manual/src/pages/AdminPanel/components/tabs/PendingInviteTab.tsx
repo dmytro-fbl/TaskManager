@@ -62,7 +62,7 @@ export default function PendingInviteTab() {
 
   const { data, loading, error, refetch } = useQuery<GetPendingInvitesData>(
     GET_PENDING_INVITES_QUERY,
-    { fetchPolicy: 'network-only' },
+    { fetchPolicy: 'cache-and-network' },
   );
 
   const [generateInvite, { loading: inviteLoading, error: inviteError }] =

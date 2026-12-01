@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { UPDATE_PROJECT_MEMBER_ROLE } from '../../../graphql/mutations/project/projectRoleMutations';
 import { REMOVE_PROJECT_MEMBER } from '../../../graphql/mutations/project/projectMutation';
@@ -32,10 +32,10 @@ interface ProjectMembersTableProps {
   isArchived?: boolean;
 }
 
-export const ProjectMembersTable = forwardRef<
-  { refetchMembers: () => void },
-  ProjectMembersTableProps
->(({ projectId, isArchived = false }, ref) => {
+export function ProjectMembersTable({
+  projectId,
+  isArchived = false,
+}: ProjectMembersTableProps) {
   const { showToast } = useToast();
   const [memberToRemove, setMemberToRemove] = useState<ProjectMembership | null>(null);
 
@@ -43,7 +43,7 @@ export const ProjectMembersTable = forwardRef<
     projectMemberships: ProjectMembership[];
   }>(GET_PROJECT_MEMBERSHIPS, {
     variables: { projectId },
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const { data: rolesData } = useQuery<{ projectRoles: ProjectRole[] }>(
@@ -53,12 +53,6 @@ export const ProjectMembersTable = forwardRef<
       fetchPolicy: 'cache-and-network',
     },
   );
-
-  useImperativeHandle(ref, () => ({
-    refetchMembers: () => {
-      refetch();
-    },
-  }));
 
   const { data: meData } = useQuery<GetMeData>(GET_ME_QUERY);
 
@@ -299,6 +293,4 @@ export const ProjectMembersTable = forwardRef<
       </Modal>
     </>
   );
-});
-
-ProjectMembersTable.displayName = 'ProjectMembersTable';
+}

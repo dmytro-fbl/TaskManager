@@ -38,7 +38,7 @@ export default function ProjectsTab() {
   const [pendingAction, setPendingAction] = useState<PendingProjectAction>(null);
 
   const { data, loading, error, refetch } = useQuery<GetAdminProjectsData>(GET_ADMIN_PROJECTS, {
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const [toggleArchive, { loading: archiving }] = useMutation(TOGGLE_PROJECT_ARCHIVE);

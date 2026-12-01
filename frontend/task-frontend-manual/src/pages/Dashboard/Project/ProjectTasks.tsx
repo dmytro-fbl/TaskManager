@@ -98,7 +98,7 @@ export function ProjectTasks({
 
   const tasksQuery = useQuery<{ projectTasks: ProjectTask[] }>(GET_PROJECT_TASKS, {
     variables: { projectId },
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const statusesQuery = useQuery<{ projectStatuses: ProjectStatus[] }>(

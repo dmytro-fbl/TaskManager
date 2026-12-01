@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@apollo/client/react';
 import {
@@ -62,8 +62,6 @@ export function ProjectDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<ProjectTab>('overview');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-
-  const membersTableRef = useRef<{ refetchMembers: () => void }>(null);
 
   const { data: meData, loading: meLoading } = useQuery<GetMeData>(GET_ME_QUERY);
 
@@ -148,10 +146,6 @@ export function ProjectDetailsPage() {
     { key: 'tasks', label: 'Завдання' },
     { key: 'team', label: 'Команда та Ролі' },
   ];
-
-  const handleUserAdded = () => {
-    membersTableRef.current?.refetchMembers();
-  };
 
   return (
     <div className="space-y-5">
@@ -291,10 +285,9 @@ export function ProjectDetailsPage() {
       {activeTab === 'team' && (
         <div className="space-y-4">
           {!isArchived && canEditProject && (
-            <AddUserToProjectForm projectId={project.id} onUserAdded={handleUserAdded} />
+            <AddUserToProjectForm projectId={project.id} />
           )}
           <ProjectMembersTable
-            ref={membersTableRef}
             projectId={project.id}
             isArchived={isArchived || isViewerOnly}
           />

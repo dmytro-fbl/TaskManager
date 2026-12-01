@@ -64,7 +64,7 @@ export function TaskWorklogsCard({
     GET_TASK_WORKLOGS,
     {
       variables: { taskId },
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'cache-and-network',
     },
   );
 

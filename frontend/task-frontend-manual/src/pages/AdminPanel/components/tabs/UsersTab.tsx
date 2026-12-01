@@ -24,7 +24,7 @@ export default function UsersTab() {
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
 
   const { data, loading, error, refetch } = useQuery<GetUserData>(GET_USERS_QUERY, {
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const [toggleRole, { loading: togglingRole }] = useMutation(TOGGLE_USER_ROLE);

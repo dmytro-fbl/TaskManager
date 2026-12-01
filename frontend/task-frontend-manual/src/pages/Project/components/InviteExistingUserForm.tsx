@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { ADD_USER_TO_PROJECT } from '../../../graphql/mutations/project/projectInviteMutations';
+import { GET_PROJECT_MEMBERSHIPS } from '../../../graphql/queries/project/projectQuery';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import { Button, Card, Field, inputClass, useToast } from '../../../components/ui';
 
@@ -18,7 +19,10 @@ export function AddUserToProjectForm({
   const [projectRole, setProjectRole] = useState('contributor');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [addUser, { loading }] = useMutation(ADD_USER_TO_PROJECT);
+  const [addUser, { loading }] = useMutation(ADD_USER_TO_PROJECT, {
+    refetchQueries: [{ query: GET_PROJECT_MEMBERSHIPS, variables: { projectId } }],
+    awaitRefetchQueries: true,
+  });
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
