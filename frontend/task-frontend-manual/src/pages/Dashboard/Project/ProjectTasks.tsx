@@ -1,7 +1,16 @@
 import { useMemo, useState } from 'react';
-import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
+import { GET_PROJECT_TASKS } from '../../../graphql/queries/task/taskQueries';
+import {
+  GET_PROJECT_MEMBERSHIPS,
+  GET_PROJECT_ROLES,
+  GET_PROJECT_STATUSES,
+} from '../../../graphql/queries/project/projectQuery';
+import {
+  DELETE_TASK_MUTATION,
+  UPDATE_TASK_STATUS,
+} from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import { PlusIcon, SearchIcon, TrashIcon } from '../../../components/icons';
 import {
@@ -15,78 +24,6 @@ import {
   type BadgeColor,
 } from '../../../components/ui';
 import { CreateTaskModal } from './CreateTaskModal';
-
-const GET_PROJECT_TASKS_MULTIPLE = gql`
-  query GetProjectTasks($projectId: UUID!) {
-    projectTasks(projectId: $projectId) {
-      id
-      projectId
-      authorId
-      assigneeIds
-      statusId
-      title
-      notes
-      priority
-      startDate
-      dueDate
-      createdAt
-      updatedAt
-    }
-  }
-`;
-
-const GET_PROJECT_STATUSES_QUERY = gql`
-  query GetProjectTaskStatuses($projectId: UUID!) {
-    projectStatuses(projectId: $projectId) {
-      id
-      name
-      category
-      color
-      sortOrder
-      isFinal
-    }
-  }
-`;
-
-const GET_PROJECT_MEMBERSHIPS_QUERY = gql`
-  query GetProjectTaskMembers($projectId: UUID!) {
-    projectMemberships(projectId: $projectId) {
-      id
-      userId
-      user {
-        id
-        name
-        email
-        isAdmin
-      }
-    }
-  }
-`;
-
-const GET_PROJECT_ROLES_QUERY = gql`
-  query GetProjectRoles($projectId: UUID!) {
-    projectRoles(projectId: $projectId) {
-      id
-      name
-    }
-  }
-`;
-
-const UPDATE_TASK_STATUS_MUTATION = gql`
-  mutation UpdateTaskStatus($taskId: UUID!, $statusId: UUID!) {
-    updateTaskStatus(taskId: $taskId, statusId: $statusId) {
-      id
-      statusId
-      updatedAt
-    }
-  }
-`;
-
-const DELETE_TASK_MUTATION = gql`
-  mutation DeleteTask($taskId: UUID!) {
-    deleteTask(taskId: $taskId)
-  }
-`;
 
 interface ProjectTask {
   id: string;
@@ -159,13 +96,13 @@ export function ProjectTasks({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<ProjectTask | null>(null);
 
-  const tasksQuery = useQuery<{ projectTasks: ProjectTask[] }>(GET_PROJECT_TASKS_MULTIPLE, {
+  const tasksQuery = useQuery<{ projectTasks: ProjectTask[] }>(GET_PROJECT_TASKS, {
     variables: { projectId },
     fetchPolicy: 'network-only',
   });
 
   const statusesQuery = useQuery<{ projectStatuses: ProjectStatus[] }>(
-    GET_PROJECT_STATUSES_QUERY,
+    GET_PROJECT_STATUSES,
     {
       variables: { projectId },
       fetchPolicy: 'cache-and-network',
@@ -173,19 +110,19 @@ export function ProjectTasks({
   );
 
   const membershipsQuery = useQuery<{ projectMemberships: Membership[] }>(
-    GET_PROJECT_MEMBERSHIPS_QUERY,
+    GET_PROJECT_MEMBERSHIPS,
     {
       variables: { projectId },
       fetchPolicy: 'cache-and-network',
     },
   );
 
-  const rolesQuery = useQuery<{ projectRoles: ProjectRole[] }>(GET_PROJECT_ROLES_QUERY, {
+  const rolesQuery = useQuery<{ projectRoles: ProjectRole[] }>(GET_PROJECT_ROLES, {
     variables: { projectId },
     fetchPolicy: 'cache-and-network',
   });
 
-  const [updateTaskStatus] = useMutation(UPDATE_TASK_STATUS_MUTATION);
+  const [updateTaskStatus] = useMutation(UPDATE_TASK_STATUS);
   const [deleteTask, { loading: deleting }] = useMutation(DELETE_TASK_MUTATION);
 
   const tasks = tasksQuery.data?.projectTasks ?? [];
