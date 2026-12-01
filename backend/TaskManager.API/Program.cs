@@ -5,6 +5,7 @@ using Npgsql;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskManager.API.DTOs.Dashboard;
+using TaskManager.API.GraphQL.DataLoaders;
 using TaskManager.API.GraphQL.Extensions;
 using TaskManager.API.Infrastructure;
 using TaskManager.API.GraphQL.Mutations;
@@ -124,6 +125,7 @@ namespace TaskManager.API
                 .AddTypeExtension<ProjectRoleMutations>()
 
                 .AddTypeExtension<ProjectMembershipExtensions>()
+                .AddDataLoader<UserByIdDataLoader>()
 
                 .AddTypeExtension<TaskCommentQueries>()
                 .AddTypeExtension<TaskCommentMutations>()
@@ -168,10 +170,15 @@ namespace TaskManager.API
                 var result = command.ExecuteScalar();
 
                 app.Logger.LogInformation("PostgreSQL connection verified (SELECT 1 => {Result})", result);
+
+                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
+                {
+                    DatabaseMigrator.Migrate(connectionString, app.Logger);
+                }
             }
             catch (Exception ex)
             {
-                app.Logger.LogError(ex, "PostgreSQL startup connection check failed");
+                app.Logger.LogError(ex, "PostgreSQL startup initialization failed");
             }
 
             app.Run();

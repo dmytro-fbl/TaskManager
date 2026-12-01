@@ -4,6 +4,7 @@ import {
   TOGGLE_PROJECT_ARCHIVE,
   UPDATE_PROJECT,
 } from '../../../graphql/mutations/project/projectMutation';
+import { useAuth } from '../../../context/AuthContext';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import { Button, Field, Modal, inputClass, useToast } from '../../../components/ui';
 
@@ -14,7 +15,6 @@ interface EditProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  isAdmin?: boolean;
   project: {
     id: string;
     title: string;
@@ -37,9 +37,10 @@ export function EditProjectModal({
   isOpen,
   onClose,
   onSuccess,
-  isAdmin = false,
   project,
 }: EditProjectModalProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.isAdmin ?? false;
   const { showToast } = useToast();
   const [title, setTitle] = useState(project.title);
   const [description, setDescription] = useState(project.description || '');

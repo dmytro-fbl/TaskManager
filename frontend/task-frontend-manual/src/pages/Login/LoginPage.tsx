@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@apollo/client/react';
 import { LOGIN_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
+import { useAuth } from '../../context/AuthContext';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
 import { Button, Card, Field, inputClass } from '../../components/ui';
 
@@ -18,6 +19,8 @@ interface LoginVars {
 }
 
 export default function LoginPage() {
+  const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -32,10 +35,8 @@ export default function LoginPage() {
 
       if (response.data?.login) {
         const { accessToken, refreshToken } = response.data.login;
-        localStorage.setItem('accessToken', accessToken);
-        localStorage.setItem('refreshToken', refreshToken);
-        localStorage.setItem('userEmail', email);
-        window.location.href = '/dashboard';
+        await login({ accessToken, refreshToken, email });
+        navigate('/dashboard', { replace: true });
       }
     } catch {
       // Error is handled via Apollo error state

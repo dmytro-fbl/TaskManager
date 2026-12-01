@@ -9,6 +9,7 @@ import {
   DELETE_TASK_COMMENT,
   UPDATE_TASK_COMMENT,
 } from '../../../graphql/mutations/taskmut/taskComment/taskCommentMutations';
+import { useAuth } from '../../../context/AuthContext';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import {
   ClockIcon,
@@ -34,7 +35,6 @@ type Membership = {
 interface TaskCommentsSectionProps {
   taskId: string;
   memberships: Membership[];
-  currentUserId?: string;
   canComment?: boolean;
 }
 
@@ -69,9 +69,10 @@ function formatTime(dateStr: string): string {
 export function TaskCommentsSection({
   taskId,
   memberships,
-  currentUserId,
   canComment = true,
 }: TaskCommentsSectionProps) {
+  const { user } = useAuth();
+  const currentUserId = user?.id;
   const { showToast } = useToast();
   const [newComment, setNewComment] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -239,7 +240,7 @@ export function TaskCommentsSection({
             {visibleComments.map((comment) => {
               const isDeletedRevealed = revealedDeletedIds.includes(comment.id);
               const isHistoryOpen = historyOpenId === comment.id;
-              const isAuthor = !currentUserId || currentUserId === comment.authorId;
+              const isAuthor = Boolean(currentUserId && currentUserId === comment.authorId);
 
               return (
                 <div

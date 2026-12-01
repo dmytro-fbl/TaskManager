@@ -2,11 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { GET_PROJECT_DETAILS_FOR_TASK } from '../../graphql/queries/project/projectQuery';
-import { GET_ME_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
 import { GET_TASK_ASSIGNMENTS } from '../../graphql/queries/task/taskQueries';
 import { UPDATE_TASK_STATUS } from '../../graphql/mutations/taskmut/taskMutation';
+import { useAuth } from '../../context/AuthContext';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../utils/errorHandler';
-import type { GetMeData } from '../../components/layout/Header';
 import { roundHours } from '../../utils/timeFormat';
 import {
   ArrowLeftIcon,
@@ -92,12 +91,12 @@ export function TaskDetailsPage() {
   const { showToast } = useToast();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  const meQuery = useQuery<GetMeData>(GET_ME_QUERY);
+  const { user: currentUser } = useAuth();
 
   const projectQuery = useQuery<ProjectTaskContextData>(GET_PROJECT_DETAILS_FOR_TASK, {
     variables: { projectId },
     skip: !projectId,
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const assignmentsQuery = useQuery<{ taskAssignments: TaskAssignmentItem[] }>(
@@ -105,7 +104,7 @@ export function TaskDetailsPage() {
     {
       variables: { taskId },
       skip: !taskId,
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'cache-and-network',
     },
   );
 
@@ -132,8 +131,8 @@ export function TaskDetailsPage() {
     return map;
   }, [assignments]);
 
-  const currentUserId = meQuery.data?.me?.id;
-  const isAdmin = meQuery.data?.me?.isAdmin ?? false;
+  const currentUserId = currentUser?.id;
+  const isAdmin = currentUser?.isAdmin ?? false;
   const currentMembership = memberships.find((m) => m.userId === currentUserId);
   const isMember = Boolean(currentMembership);
   const isProjectArchived =
@@ -244,15 +243,12 @@ export function TaskDetailsPage() {
             taskId={task.id}
             allocatedHours={allocatedHours}
             roleByUserId={roleByUserId}
-            currentUserId={currentUserId}
-            isAdmin={isAdmin}
             canEditTask={canEditTask}
           />
 
           <TaskCommentsSection
             taskId={task.id}
             memberships={memberships}
-            currentUserId={currentUserId}
             canComment={canEditTask}
           />
         </div>

@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { gql } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
+import {
+  ASSIGN_USER_TO_TASK,
+  CREATE_TASK,
+} from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import { hoursAndMinutesToDecimal } from '../../../utils/timeFormat';
 import { PlusIcon, TrashIcon } from '../../../components/icons';
@@ -8,40 +11,6 @@ import { Button, Field, Modal, inputClass, useToast } from '../../../components/
 
 const TASK_TITLE_MAX_LENGTH = 200;
 const TASK_NOTES_MAX_LENGTH = 2000;
-
-const CREATE_TASK_MUTATION = gql`
-  mutation CreateTask($input: CreateTaskInput!) {
-    createTask(input: $input) {
-      id
-      projectId
-      assigneeIds
-      statusId
-      title
-      notes
-      priority
-      startDate
-      dueDate
-      createdAt
-      updatedAt
-    }
-  }
-`;
-
-const ASSIGN_USER_TO_TASK_MUTATION = gql`
-  mutation AssignUserToTask(
-    $taskId: UUID!
-    $userId: UUID!
-    $roleId: UUID
-    $estimatedHours: Decimal!
-  ) {
-    assignUserToTask(
-      taskId: $taskId
-      userId: $userId
-      roleId: $roleId
-      estimatedHours: $estimatedHours
-    )
-  }
-`;
 
 export interface TaskStatusOption {
   id: string;
@@ -112,8 +81,8 @@ export function CreateTaskModal({
 
   const [createTask, { loading: creating }] = useMutation<{
     createTask: { id: string } | null;
-  }>(CREATE_TASK_MUTATION);
-  const [assignUser, { loading: assigning }] = useMutation(ASSIGN_USER_TO_TASK_MUTATION);
+  }>(CREATE_TASK);
+  const [assignUser, { loading: assigning }] = useMutation(ASSIGN_USER_TO_TASK);
 
   const isBusy = creating || assigning;
 

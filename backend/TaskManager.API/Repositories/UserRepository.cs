@@ -139,6 +139,29 @@ namespace TaskManager.API.Repositories
             return await connection.QuerySingleOrDefaultAsync<User>(sql, new { id });
         }
 
+        public async Task<IReadOnlyDictionary<Guid, User>> GetUsersByIdsAsync(
+            IEnumerable<Guid> ids,
+            CancellationToken cancellationToken = default)
+        {
+            var idArray = ids.Distinct().ToArray();
+            if (idArray.Length == 0)
+            {
+                return new Dictionary<Guid, User>();
+            }
+
+            await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
+
+            const string sql = @"
+                SELECT id, name, email, is_admin, is_active, created_at
+                FROM app.users
+                WHERE id = ANY(@ids);";
+
+            var users = await connection.QueryAsync<User>(
+                new CommandDefinition(sql, new { ids = idArray }, cancellationToken: cancellationToken));
+
+            return users.ToDictionary(u => u.Id);
+        }
+
         public async Task<bool> UpdateUserRoleAsync(Guid userId, bool isAdmin)
         {
             await using var connection = await _dataSource.OpenConnectionAsync();

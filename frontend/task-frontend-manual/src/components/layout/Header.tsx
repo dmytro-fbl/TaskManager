@@ -1,45 +1,24 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
-import { GET_ME_QUERY } from '../../graphql/queries/autorization/autorizationQueries';
-import { LOGOUT_MUTATION } from '../../graphql/mutations/autorization/autorizationMutations';
+import { useAuth } from '../../context/AuthContext';
 import { CloseIcon, LogoMark, MenuIcon } from '../icons';
 import { Button } from '../ui';
-
-export interface GetMeData {
-  me: {
-    id: string;
-    name: string;
-    email?: string;
-    isAdmin: boolean;
-  } | null;
-}
 
 export default function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const apolloClient = useApolloClient();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
 
-  const { data } = useQuery<GetMeData>(GET_ME_QUERY);
-  const [logout, { loading: logoutLoading }] = useMutation(LOGOUT_MUTATION);
-
-  const currentUser = data?.me;
+  const { user: currentUser, logout } = useAuth();
 
   const handleLogout = async () => {
+    setLogoutLoading(true);
     try {
-      const accessToken = localStorage.getItem('accessToken');
-      if (accessToken) {
-        await logout();
-      }
-    } catch {
-      // Clear local session even if remote revocation fails
-    } finally {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('userEmail');
-      await apolloClient.clearStore();
+      await logout();
       navigate('/login', { replace: true });
+    } finally {
+      setLogoutLoading(false);
     }
   };
 

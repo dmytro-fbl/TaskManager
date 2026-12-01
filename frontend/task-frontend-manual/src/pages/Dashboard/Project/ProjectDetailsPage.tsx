@@ -1,12 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@apollo/client/react';
 import {
   GET_PROJECT_DETAILS,
   GET_PROJECT_MEMBERSHIPS,
 } from '../../../graphql/queries/project/projectQuery';
-import { GET_ME_QUERY } from '../../../graphql/queries/autorization/autorizationQueries';
-import type { GetMeData } from '../../../components/layout/Header';
+import { useAuth } from '../../../context/AuthContext';
 import { formatHoursMinutes, roundHours } from '../../../utils/timeFormat';
 import {
   ArrowLeftIcon,
@@ -63,9 +62,7 @@ export function ProjectDetailsPage() {
   const [activeTab, setActiveTab] = useState<ProjectTab>('overview');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  const membersTableRef = useRef<{ refetchMembers: () => void }>(null);
-
-  const { data: meData, loading: meLoading } = useQuery<GetMeData>(GET_ME_QUERY);
+  const { user: currentUser, loading: meLoading } = useAuth();
 
   const {
     data: projectData,
@@ -122,8 +119,8 @@ export function ProjectDetailsPage() {
     );
   }
 
-  const currentUserId = meData?.me?.id;
-  const isAdmin = meData?.me?.isAdmin ?? false;
+  const currentUserId = currentUser?.id;
+  const isAdmin = currentUser?.isAdmin ?? false;
   const currentMembership = membersData?.projectMemberships?.find(
     (member) => member.userId === currentUserId,
   );
@@ -148,10 +145,6 @@ export function ProjectDetailsPage() {
     { key: 'tasks', label: 'Завдання' },
     { key: 'team', label: 'Команда та Ролі' },
   ];
-
-  const handleUserAdded = () => {
-    membersTableRef.current?.refetchMembers();
-  };
 
   return (
     <div className="space-y-5">
@@ -291,10 +284,9 @@ export function ProjectDetailsPage() {
       {activeTab === 'team' && (
         <div className="space-y-4">
           {!isArchived && canEditProject && (
-            <AddUserToProjectForm projectId={project.id} onUserAdded={handleUserAdded} />
+            <AddUserToProjectForm projectId={project.id} />
           )}
           <ProjectMembersTable
-            ref={membersTableRef}
             projectId={project.id}
             isArchived={isArchived || isViewerOnly}
           />
@@ -312,7 +304,6 @@ export function ProjectDetailsPage() {
         onSuccess={() => {
           refetchProject();
         }}
-        isAdmin={isAdmin}
         project={project}
       />
     </div>

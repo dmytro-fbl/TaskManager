@@ -6,6 +6,7 @@ import {
   LOG_WORK,
   UPDATE_WORKLOG,
 } from '../../../graphql/queries/task/taskQueries';
+import { useAuth } from '../../../context/AuthContext';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
 import {
   decimalToHoursAndMinutes,
@@ -30,8 +31,6 @@ interface TaskWorklogsCardProps {
   taskId: string;
   allocatedHours: number;
   roleByUserId: Map<string, string>;
-  currentUserId?: string;
-  isAdmin?: boolean;
   canEditTask: boolean;
 }
 
@@ -45,10 +44,11 @@ export function TaskWorklogsCard({
   taskId,
   allocatedHours,
   roleByUserId,
-  currentUserId,
-  isAdmin = false,
   canEditTask,
 }: TaskWorklogsCardProps) {
+  const { user } = useAuth();
+  const currentUserId = user?.id;
+  const isAdmin = user?.isAdmin ?? false;
   const { showToast } = useToast();
   const [hoursInput, setHoursInput] = useState('');
   const [minutesInput, setMinutesInput] = useState('');
@@ -64,7 +64,7 @@ export function TaskWorklogsCard({
     GET_TASK_WORKLOGS,
     {
       variables: { taskId },
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'cache-and-network',
     },
   );
 

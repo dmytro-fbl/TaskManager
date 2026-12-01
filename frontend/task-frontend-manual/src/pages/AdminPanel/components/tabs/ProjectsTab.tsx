@@ -1,19 +1,15 @@
 import { useState } from 'react';
-import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
 import { GET_ADMIN_PROJECTS } from '../../../../graphql/queries/project/projectQuery';
-import { TOGGLE_PROJECT_ARCHIVE } from '../../../../graphql/mutations/project/projectMutation';
+import {
+  DELETE_PROJECT,
+  TOGGLE_PROJECT_ARCHIVE,
+} from '../../../../graphql/mutations/project/projectMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../../utils/errorHandler';
 import { formatHoursMinutes } from '../../../../utils/timeFormat';
 import { EyeIcon, LockIcon, TrashIcon, UnlockIcon } from '../../../../components/icons';
 import { Badge, Button, Card, Modal, useToast } from '../../../../components/ui';
-
-const DELETE_PROJECT = gql`
-  mutation DeleteProject($projectId: UUID!) {
-    deleteProject(projectId: $projectId)
-  }
-`;
 
 interface AdminProject {
   id: string;
@@ -42,7 +38,7 @@ export default function ProjectsTab() {
   const [pendingAction, setPendingAction] = useState<PendingProjectAction>(null);
 
   const { data, loading, error, refetch } = useQuery<GetAdminProjectsData>(GET_ADMIN_PROJECTS, {
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'cache-and-network',
   });
 
   const [toggleArchive, { loading: archiving }] = useMutation(TOGGLE_PROJECT_ARCHIVE);
