@@ -5,6 +5,7 @@ using Npgsql;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskManager.API.DTOs.Dashboard;
+using TaskManager.API.GraphQL.DataLoaders;
 using TaskManager.API.GraphQL.Extensions;
 using TaskManager.API.Infrastructure;
 using TaskManager.API.GraphQL.Mutations;
@@ -124,6 +125,7 @@ namespace TaskManager.API
                 .AddTypeExtension<ProjectRoleMutations>()
 
                 .AddTypeExtension<ProjectMembershipExtensions>()
+                .AddDataLoader<UserByIdDataLoader>()
 
                 .AddTypeExtension<TaskCommentQueries>()
                 .AddTypeExtension<TaskCommentMutations>()
