@@ -7,6 +7,9 @@ namespace TaskManager.API.Repositories
     {
         Task<User?> GetUserByEmail(string email);
         Task<User?> GetUserByIdAsync(Guid id);
+        Task<IReadOnlyDictionary<Guid, User>> GetUsersByIdsAsync(
+            IEnumerable<Guid> ids,
+            CancellationToken cancellationToken = default);
         Task Create(User user);
         Task<bool> UpdateUserRoleAsync(Guid userId, bool isAdmin);
         Task<bool> UpdateUserStatusAsync(Guid userId, bool isActive);
