@@ -170,10 +170,15 @@ namespace TaskManager.API
                 var result = command.ExecuteScalar();
 
                 app.Logger.LogInformation("PostgreSQL connection verified (SELECT 1 => {Result})", result);
+
+                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
+                {
+                    DatabaseMigrator.Migrate(connectionString, app.Logger);
+                }
             }
             catch (Exception ex)
             {
-                app.Logger.LogError(ex, "PostgreSQL startup connection check failed");
+                app.Logger.LogError(ex, "PostgreSQL startup initialization failed");
             }
 
             app.Run();
