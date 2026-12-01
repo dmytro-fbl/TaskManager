@@ -5,7 +5,7 @@ export const CREATE_TASK = gql`
         createTask(input: $input) {
             id
             projectId
-            assigneeId
+            assigneeIds
             statusId
             title
             notes
@@ -26,22 +26,6 @@ export const ASSIGN_USER_TO_TASK = gql`
         $roleId: UUID
     ) {
         assignUserToTask(
-            taskId: $taskId
-            userId: $userId
-            estimatedHours: $estimatedHours
-            roleId: $roleId
-        )
-    }
-`;
-
-export const ASSIGN_USER_TO_TASK_WITH_ROLE = gql`
-    mutation AssignUserToTaskWithRole(
-        $taskId: UUID!
-        $userId: UUID!
-        $estimatedHours: Decimal!
-        $roleId: UUID
-    ) {
-        assignUserToTaskWithRole(
             taskId: $taskId
             userId: $userId
             estimatedHours: $estimatedHours

@@ -41,3 +41,9 @@ export const REMOVE_PROJECT_MEMBER = gql`
     removeProjectMember(projectId: $projectId, memberUserId: $memberUserId)
   }
 `;
+
+export const DELETE_PROJECT = gql`
+  mutation DeleteProject($projectId: UUID!) {
+    deleteProject(projectId: $projectId)
+  }
+`;
