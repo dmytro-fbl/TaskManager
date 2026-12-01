@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { UPDATE_PROJECT_MEMBER_ROLE } from '../../../graphql/mutations/project/projectRoleMutations';
 import { REMOVE_PROJECT_MEMBER } from '../../../graphql/mutations/project/projectMutation';
-import { GET_ME_QUERY } from '../../../graphql/queries/autorization/autorizationQueries';
+import { useAuth } from '../../../context/AuthContext';
 import {
   GET_PROJECT_MEMBERSHIPS,
   GET_PROJECT_ROLES,
 } from '../../../graphql/queries/project/projectQuery';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import type { GetMeData } from '../../../components/layout/Header';
 import { Badge, Button, Card, Modal, compactSelectClass, useToast } from '../../../components/ui';
 import type { ProjectRole } from './ProjectRolesPanel';
 
@@ -54,15 +53,15 @@ export function ProjectMembersTable({
     },
   );
 
-  const { data: meData } = useQuery<GetMeData>(GET_ME_QUERY);
+  const { user: currentUser } = useAuth();
 
   const [updateRole, { loading: updating }] = useMutation(UPDATE_PROJECT_MEMBER_ROLE);
   const [removeMember, { loading: removing }] = useMutation(REMOVE_PROJECT_MEMBER);
 
   const memberships = data?.projectMemberships ?? [];
   const roles = rolesData?.projectRoles ?? [];
-  const currentUserId = meData?.me?.id ?? null;
-  const isAdmin = meData?.me?.isAdmin ?? false;
+  const currentUserId = currentUser?.id ?? null;
+  const isAdmin = currentUser?.isAdmin ?? false;
 
   const currentUserMembership = memberships.find((m) => m.userId === currentUserId);
   const canManageRoles =

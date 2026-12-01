@@ -4,15 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { CloseIcon, LogoMark, MenuIcon } from '../icons';
 import { Button } from '../ui';
 
-export interface GetMeData {
-  me: {
-    id: string;
-    name: string;
-    email?: string;
-    isAdmin: boolean;
-  } | null;
-}
-
 export default function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
