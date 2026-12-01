@@ -7,6 +7,11 @@ import { onError } from '@apollo/client/link/error';
 import App from './App.tsx'
 import './index.css'
 import { ToastProvider } from './components/ui'
+import {
+  AUTH_SESSION_EXPIRED_EVENT,
+  AuthProvider,
+  clearStoredSession,
+} from './context/AuthContext.tsx'
 
 const GRAPHQL_URI = import.meta.env.VITE_API_URL || 'https://localhost:7190/graphql';
 
@@ -71,12 +76,18 @@ const errorLink = onError((errorOptions: any) => {
 
         isRefreshing = true;
 
+        const notifySessionExpired = () => {
+          clearStoredSession();
+          window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
+        };
+
         const refreshToken = localStorage.getItem('refreshToken');
         const email = localStorage.getItem('userEmail');
 
         if (!refreshToken || !email) {
-          localStorage.clear();
-          window.location.href = '/login';
+          notifySessionExpired();
+          isRefreshing = false;
+          observer.error(error ?? new Error('Missing refresh token'));
           return;
         }
 
@@ -117,14 +128,14 @@ const errorLink = onError((errorOptions: any) => {
               resolvePendingRequests();
             } else {
               pendingRequests = [];
-              localStorage.clear();
-              window.location.href = '/login';
+              notifySessionExpired();
+              observer.error(error ?? new Error('Failed to refresh session'));
             }
           })
           .catch(err => {
             pendingRequests = [];
-            localStorage.clear();
-            window.location.href = '/login';
+            notifySessionExpired();
+            observer.error(err);
           })
           .finally(() => {
             isRefreshing = false;
@@ -142,9 +153,11 @@ const client = new ApolloClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ApolloProvider client={client}>
-      <ToastProvider>
-        <App />
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </AuthProvider>
     </ApolloProvider>
   </StrictMode>,
 );
