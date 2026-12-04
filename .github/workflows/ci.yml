@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ master, feat/*, fix/* ]
+    branches: [ master, feat/*, fix/*, test/* ]
   pull_request:
     branches: [ master, feat/* ]
 
@@ -51,6 +51,9 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build
