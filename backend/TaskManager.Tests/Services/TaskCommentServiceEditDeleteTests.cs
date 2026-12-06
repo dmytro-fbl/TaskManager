@@ -171,4 +171,26 @@ public partial class TaskCommentServiceTests
         await Assert.ThrowsAsync<GraphQLException>(() =>
             _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, authorId));
     }
+
+    [Fact]
+    public async Task UpdateCommentAsync_SkipsRepositoryWrite_WhenBodyIsUnchanged()
+    {
+        var commentId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
+
+        var existing = new TaskComment { Id = commentId, TaskId = taskId, AuthorId = authorId, Body = "Same text", IsDeleted = false };
+
+        _commentRepoMock.Setup(r => r.GetByIdAsync(commentId)).ReturnsAsync(existing);
+        _taskRepoMock.Setup(r => r.GetTaskByIdAsync(taskId)).ReturnsAsync(new TaskItem { Id = taskId, ProjectId = projectId });
+        _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId)).ReturnsAsync(new User { Id = authorId, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId)).ReturnsAsync(true);
+        _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId)).ReturnsAsync(new Project { Id = projectId });
+
+        var result = await _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "  Same text  " }, authorId);
+
+        Assert.Same(existing, result);
+        _commentRepoMock.Verify(r => r.UpdateAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+    }
 }

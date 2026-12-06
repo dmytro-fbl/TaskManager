@@ -70,19 +70,27 @@ namespace TaskManager.API.Services
             return await _commentRepository.GetVersionsAsync(commentId);
         }
 
+        private const int MaxCommentBodyLength = 5000;
+
         public async Task<TaskComment> CreateCommentAsync(CreateTaskCommentInput input, Guid userId)
         {
             var (projectId, _) = await CheckProjectAccessAsync(input.TaskId, userId);
             await _accessService.EnsureProjectNotArchivedAsync(projectId);
 
-            if (string.IsNullOrWhiteSpace(input.Body))
+            var trimmedBody = input.Body?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedBody))
                 throw new GraphQLException("Коментар не може бути порожнім.");
+
+            if (trimmedBody.Length > MaxCommentBodyLength)
+                throw new GraphQLException($"Коментар не може перевищувати {MaxCommentBodyLength} символів.");
 
             if (input.ParentCommentId.HasValue)
             {
                 var parent = await _commentRepository.GetByIdAsync(input.ParentCommentId.Value);
                 if (parent == null || parent.TaskId != input.TaskId)
                     throw new GraphQLException("Батьківський коментар не знайдено або він належить іншій тасці.");
+                if (parent.IsDeleted)
+                    throw new GraphQLException("Не можна відповідати на видалений коментар.");
             }
 
             var newComment = new TaskComment
@@ -90,7 +98,7 @@ namespace TaskManager.API.Services
                 TaskId = input.TaskId,
                 AuthorId = userId,
                 ParentCommentId = input.ParentCommentId,
-                Body = input.Body.Trim(),
+                Body = trimmedBody,
                 CreatedAt = DateTimeOffset.UtcNow,
                 IsEdited = false,
                 IsDeleted = false
@@ -103,8 +111,12 @@ namespace TaskManager.API.Services
 
         public async Task<TaskComment> UpdateCommentAsync(UpdateTaskCommentInput input, Guid userId)
         {
-            if (string.IsNullOrWhiteSpace(input.Body))
+            var trimmedBody = input.Body?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedBody))
                 throw new GraphQLException("Коментар не може бути порожнім.");
+
+            if (trimmedBody.Length > MaxCommentBodyLength)
+                throw new GraphQLException($"Коментар не може перевищувати {MaxCommentBodyLength} символів.");
 
             var comment = await _commentRepository.GetByIdAsync(input.CommentId);
             if (comment == null) throw new GraphQLException("Коментар не знайдено.");
@@ -116,7 +128,12 @@ namespace TaskManager.API.Services
             if (comment.AuthorId != userId && !user.IsAdmin)
                 throw new GraphQLException("У вас немає прав для редагування цього коментаря.");
 
-            await _commentRepository.UpdateAsync(input.CommentId, input.Body.Trim());
+            if (string.Equals(comment.Body, trimmedBody, StringComparison.Ordinal))
+            {
+                return comment;
+            }
+
+            await _commentRepository.UpdateAsync(input.CommentId, trimmedBody);
 
             return await _commentRepository.GetByIdAsync(input.CommentId)
                    ?? throw new GraphQLException("Помилка при отриманні оновленого коментаря.");
