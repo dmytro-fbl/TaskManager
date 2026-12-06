@@ -18,7 +18,12 @@ namespace TaskManager.API.GraphQL.Mutations
             var currentUser = await accessService.EnsureAdminAsync(claimsPrincipal);
             var targetUser = await userRepository.GetUserByIdAsync(userId);
 
-            if (targetUser != null && targetUser.Email == "admin@tasktracker.com")
+            if (targetUser == null)
+            {
+                throw new GraphQLException("Користувача не знайдено.");
+            }
+
+            if (string.Equals(targetUser.Email, "admin@tasktracker.com", StringComparison.OrdinalIgnoreCase))
             {
                 throw new GraphQLException("Ви не можете змінити права головного адміністратора");
             }
@@ -39,7 +44,12 @@ namespace TaskManager.API.GraphQL.Mutations
             var currentUser = await accessService.EnsureAdminAsync(claimsPrincipal);
             var targetUser = await userRepository.GetUserByIdAsync(userId);
 
-            if (targetUser != null && targetUser.Email == "admin@tasktracker.com")
+            if (targetUser == null)
+            {
+                throw new GraphQLException("Користувача не знайдено.");
+            }
+
+            if (string.Equals(targetUser.Email, "admin@tasktracker.com", StringComparison.OrdinalIgnoreCase))
             {
                 throw new GraphQLException("Ви не можете заблокувати головного адміністратора");
             }
@@ -47,6 +57,11 @@ namespace TaskManager.API.GraphQL.Mutations
             if (currentUser.Id == userId)
             {
                 throw new GraphQLException("Ви не можете заблокувати власний акаунт");
+            }
+
+            if (isActive && string.IsNullOrEmpty(targetUser.PasswordHash))
+            {
+                throw new GraphQLException("Не можна активувати користувача, який ще не завершив реєстрацію за запрошенням.");
             }
 
             return await userRepository.UpdateUserStatusAsync(userId, isActive);

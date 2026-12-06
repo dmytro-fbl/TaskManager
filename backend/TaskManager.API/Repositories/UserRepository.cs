@@ -155,7 +155,8 @@ namespace TaskManager.API.Repositories
             await using var connection = await _dataSource.OpenConnectionAsync();
 
             const string sql = @"
-                SELECT id, name, is_admin, is_active, email, refresh_token, refresh_token_expiry_time
+                SELECT id, name, is_admin, is_active, email, avatar_url, password_hash,
+                       refresh_token, refresh_token_expiry_time, created_at, updated_at
                 FROM app.users
                 WHERE id = @id;";
 
