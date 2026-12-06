@@ -24,10 +24,10 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            if (estimatedHours <= 0)
+            if (estimatedHours <= 0 || estimatedHours > 999_999.99m)
             {
                 throw new GraphQLException(
-                    "Кількість годин має бути більшою за нуль."
+                    "Кількість годин має бути більшою за нуль і не перевищувати 999 999.99."
                 );
             }
 
@@ -123,9 +123,9 @@ namespace TaskManager.API.GraphQL.Mutations.Tasks
             [Service] IUserRepository userRepository,
             [Service] IAccessService accessService)
         {
-            if (estimatedHours <= 0)
+            if (estimatedHours <= 0 || estimatedHours > 999_999.99m)
             {
-                throw new GraphQLException("Кількість годин має бути більшою за нуль.");
+                throw new GraphQLException("Кількість годин має бути більшою за нуль і не перевищувати 999 999.99.");
             }
 
             var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
