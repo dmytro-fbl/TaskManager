@@ -71,8 +71,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onExpired = () => {
       void handleSessionExpired();
     };
+    const onStorage = (event: StorageEvent) => {
+      if (
+        (event.key === 'accessToken' || event.key === 'refreshToken' || event.key === null) &&
+        !hasStoredTokens()
+      ) {
+        void handleSessionExpired();
+      }
+    };
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, onExpired);
-    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, onExpired);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, onExpired);
+      window.removeEventListener('storage', onStorage);
+    };
   }, [handleSessionExpired]);
 
   const login = useCallback(
@@ -81,11 +93,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('refreshToken', refreshToken);
       localStorage.setItem('userEmail', email);
       await apolloClient.clearStore();
-      setHasSession(true);
-      await apolloClient.query({
-        query: GET_ME_QUERY,
-        fetchPolicy: 'network-only',
-      });
+      try {
+        await apolloClient.query({
+          query: GET_ME_QUERY,
+          fetchPolicy: 'network-only',
+        });
+        setHasSession(true);
+      } catch (err) {
+        clearStoredSession();
+        setHasSession(false);
+        await apolloClient.clearStore();
+        throw err;
+      }
     },
     [apolloClient],
   );
