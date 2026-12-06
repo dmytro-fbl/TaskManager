@@ -226,6 +226,31 @@ namespace TaskManager.API.Repositories
             return await connection.ExecuteAsync(sql, new { userId, refreshToken, expiryTime }) > 0;
         }
 
+        public async Task<bool> TryRotateRefreshTokenAsync(
+            Guid userId,
+            string expectedRefreshToken,
+            string newRefreshToken,
+            DateTime newExpiryTime)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            const string sql = @"
+                UPDATE app.users
+                SET refresh_token = @newRefreshToken,
+                    refresh_token_expiry_time = @newExpiryTime
+                WHERE id = @userId
+                  AND refresh_token = @expectedRefreshToken
+                  AND is_active = true;";
+
+            return await connection.ExecuteAsync(sql, new
+            {
+                userId,
+                expectedRefreshToken,
+                newRefreshToken,
+                newExpiryTime
+            }) > 0;
+        }
+
         public async Task<bool> UpdatePasswordHashAsync(Guid userId, string passwordHash, string passwordSalt)
         {
             await using var connection = await _dataSource.OpenConnectionAsync();

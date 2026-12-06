@@ -21,6 +21,7 @@ namespace TaskManager.API.Repositories
         Task<bool> CompleteRegistrationAsync(string token, string name, string passwordHash, string passwordSalt);
 
         Task<bool> UpdateRefreshTokenAsync(Guid userId, string? refreshToken, DateTime? expiryTime);
+        Task<bool> TryRotateRefreshTokenAsync(Guid userId, string expectedRefreshToken, string newRefreshToken, DateTime newExpiryTime);
         Task<bool> UpdatePasswordHashAsync(Guid userId, string passwordHash, string passwordSalt);
         Task<IEnumerable<User>> GetUsersPendingInviteAsync();
         Task<bool> DeletePendingInviteAsync(Guid userId);
