@@ -111,7 +111,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-none">
           <div
             key={toast.id}
-            role="status"
+            role={toast.type === 'error' ? 'alert' : 'status'}
             className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-md ${
               isLeaving ? 'animate-toast-exit' : 'animate-toast-enter'
             } ${
