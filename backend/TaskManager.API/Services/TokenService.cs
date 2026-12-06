@@ -11,22 +11,29 @@ namespace TaskManager.API.Services
     {
         private readonly IConfiguration _config;
         private readonly SymmetricSecurityKey _key;
+        private readonly int _expireMinutes;
 
         public TokenService(IConfiguration config)
         {
             _config = config;
 
-            var jwtSecretKey = _config["Jwt:Key"] ?? throw new Exception("Jwt:Key не знайдений");
-            _key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey)
-            );
+            var jwtSecretKey = _config["Jwt:Key"];
+            if (string.IsNullOrWhiteSpace(jwtSecretKey))
+            {
+                throw new InvalidOperationException("Jwt:Key не знайдений");
+            }
+
+            _key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey));
+            var configuredMinutes = _config.GetValue<int>("Jwt:ExpireMinutes", 15);
+            _expireMinutes = configuredMinutes > 0 ? configuredMinutes : 15;
         }
+
         public string CreateToken(User user)
         {
             var claims = new List<Claim>
             {
                 new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim("sub", user.Id.ToString())
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())
             };
 
             var creds = new SigningCredentials(_key, SecurityAlgorithms.HmacSha256Signature);
@@ -34,10 +41,9 @@ namespace TaskManager.API.Services
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 Subject = new ClaimsIdentity(claims),
-
                 Issuer = _config["Jwt:Issuer"],
                 Audience = _config["Jwt:Audience"],
-                Expires = DateTime.UtcNow.AddMinutes(_config.GetValue<int>("Jwt:ExpireMinutes", 15)),
+                Expires = DateTime.UtcNow.AddMinutes(_expireMinutes),
                 SigningCredentials = creds
             };
 
@@ -49,13 +55,7 @@ namespace TaskManager.API.Services
 
         public string GenerateRefreshToken()
         {
-            var randomNumber = new byte[64];
-            using var rng = RandomNumberGenerator.Create();
-            rng.GetBytes(randomNumber);
-
-            return Convert.ToBase64String(randomNumber);
+            return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         }
-
-
     }
 }

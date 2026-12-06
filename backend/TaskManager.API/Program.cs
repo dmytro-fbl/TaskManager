@@ -74,7 +74,9 @@ namespace TaskManager.API
                         ValidateIssuer = true,
                         ValidIssuer = builder.Configuration["Jwt:Issuer"],
                         ValidateAudience = true,
-                        ValidAudience = builder.Configuration["Jwt:Audience"]
+                        ValidAudience = builder.Configuration["Jwt:Audience"],
+                        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                        ClockSkew = TimeSpan.FromSeconds(30)
                     };
                 });
 
@@ -161,7 +163,7 @@ namespace TaskManager.API
             builder.Services.AddScoped<ITaskRepository, TaskRepository>();
             builder.Services.AddScoped<ITaskCommentsRepository, TaskCommentsRepository>();
 
-            builder.Services.AddScoped<ITokenService, TokenService>();
+            builder.Services.AddSingleton<ITokenService, TokenService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<ITaskCommentService, TaskCommentService>();
             builder.Services.AddScoped<IAccessService, AccessService>();
