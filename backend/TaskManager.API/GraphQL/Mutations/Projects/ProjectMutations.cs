@@ -28,14 +28,19 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Назва проекту має містити щонайменше 2 символи.");
             }
 
+            if (input.Title.Trim().Length > 180)
+            {
+                throw new GraphQLException("Назва проекту не може перевищувати 180 символів.");
+            }
+
             if ((input.Description?.Trim().Length ?? 0) > 1000)
             {
                 throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
             }
 
-            if (input.BudgetCap.HasValue && input.BudgetCap.Value < 0)
+            if (input.BudgetCap.HasValue && (input.BudgetCap.Value < 0 || input.BudgetCap.Value > 9_999_999_999.99m))
             {
-                throw new GraphQLException("Бюджет не може бути від'ємним.");
+                throw new GraphQLException("Бюджет має бути в межах від 0 до 9 999 999 999.99.");
             }
 
             if (input.Deadline.Date < DateTimeOffset.UtcNow.Date)
@@ -107,14 +112,19 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Назва проекту має містити щонайменше 2 символи.");
             }
 
+            if (title.Trim().Length > 180)
+            {
+                throw new GraphQLException("Назва проекту не може перевищувати 180 символів.");
+            }
+
             if ((description?.Trim().Length ?? 0) > 1000)
             {
                 throw new GraphQLException("Опис проєкту не може перевищувати 1000 символів.");
             }
 
-            if (budgetCap.HasValue && budgetCap.Value < 0)
+            if (budgetCap.HasValue && (budgetCap.Value < 0 || budgetCap.Value > 9_999_999_999.99m))
             {
-                throw new GraphQLException("Бюджет не може бути від'ємним.");
+                throw new GraphQLException("Бюджет має бути в межах від 0 до 9 999 999 999.99.");
             }
 
             if (deadline.HasValue
@@ -163,9 +173,9 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IProjectRoleRepository projectRoleRepository,
             [Service] IAccessService accessService)
         {
-            if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 2)
+            if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 2 || name.Trim().Length > 100)
             {
-                throw new GraphQLException("Назва ролі має містити більше 2 символів.");
+                throw new GraphQLException("Назва ролі має містити від 2 до 100 символів.");
             }
 
             await accessService.EnsureProjectNotArchivedAsync(projectId);
@@ -174,14 +184,7 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 projectId,
                 deniedMessage: "Тільки адміністратор або менеджер може створювати кастомні ролі.");
 
-            try
-            {
-                return await projectRoleRepository.CreateProjectRoleAsync(projectId, name);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new GraphQLException(ex.Message, ex);
-            }
+            return await projectRoleRepository.CreateProjectRoleAsync(projectId, name);
         }
 
         [Authorize]
@@ -193,8 +196,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IProjectRoleRepository projectRoleRepository,
             [Service] IAccessService accessService)
         {
-            if (string.IsNullOrWhiteSpace(newName) || newName.Trim().Length < 2)
-                throw new GraphQLException("Назва ролі має містити більше 2 символів.");
+            if (string.IsNullOrWhiteSpace(newName) || newName.Trim().Length < 2 || newName.Trim().Length > 100)
+                throw new GraphQLException("Назва ролі має містити від 2 до 100 символів.");
 
             await accessService.EnsureProjectNotArchivedAsync(projectId);
             await accessService.EnsureProjectManagerOrAdminAsync(
@@ -202,14 +205,7 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 projectId,
                 deniedMessage: "Тільки менеджер проєкту або адміністратор може редагувати ролі.");
 
-            try
-            {
-                return await projectRoleRepository.UpdateProjectRoleAsync(projectId, roleId, newName);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new GraphQLException(ex.Message);
-            }
+            return await projectRoleRepository.UpdateProjectRoleAsync(projectId, roleId, newName);
         }
 
         [Authorize]
@@ -226,14 +222,7 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 projectId,
                 deniedMessage: "Тільки менеджер проєкту або адміністратор може видаляти ролі.");
 
-            try
-            {
-                return await projectRoleRepository.DeleteProjectRoleAsync(roleId, projectId);
-            }
-            catch (Exception ex)
-            {
-                throw new GraphQLException(ex.Message);
-            }
+            return await projectRoleRepository.DeleteProjectRoleAsync(roleId, projectId);
         }
 
         [Authorize]
