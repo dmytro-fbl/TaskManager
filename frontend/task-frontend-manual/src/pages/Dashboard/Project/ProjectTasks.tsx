@@ -21,64 +21,16 @@ import {
   compactSelectClass,
   inputClass,
   useToast,
-  type BadgeColor,
 } from '../../../components/ui';
 import { CreateTaskModal } from './CreateTaskModal';
-
-interface ProjectTask {
-  id: string;
-  projectId: string;
-  authorId: string;
-  assigneeIds: string[];
-  statusId: string;
-  title: string;
-  notes?: string | null;
-  priority: string;
-  startDate?: string | null;
-  dueDate?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface ProjectStatus {
-  id: string;
-  name: string;
-  category: string;
-  color?: string | null;
-  sortOrder: number;
-  isFinal: boolean;
-}
-
-interface Membership {
-  id: string;
-  userId: string;
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    isAdmin: boolean;
-  };
-}
-
-interface ProjectRole {
-  id: string;
-  name: string;
-}
-
-const PRIORITY_META: Record<string, { label: string; color: BadgeColor }> = {
-  critical: { label: 'Критичний', color: 'red' },
-  high: { label: 'Високий', color: 'red' },
-  medium: { label: 'Середній', color: 'amber' },
-  low: { label: 'Низький', color: 'slate' },
-};
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
+import {
+  getInitials,
+  getPriorityMeta,
+  type ProjectRole,
+  type ProjectStatus,
+  type ProjectTask,
+  type TaskBoardMembership,
+} from './taskBoardUtils';
 
 export function ProjectTasks({
   projectId,
@@ -109,7 +61,7 @@ export function ProjectTasks({
     },
   );
 
-  const membershipsQuery = useQuery<{ projectMemberships: Membership[] }>(
+  const membershipsQuery = useQuery<{ projectMemberships: TaskBoardMembership[] }>(
     GET_PROJECT_MEMBERSHIPS,
     {
       variables: { projectId },
@@ -137,7 +89,7 @@ export function ProjectTasks({
   const roles = rolesQuery.data?.projectRoles ?? [];
 
   const membersById = useMemo(() => {
-    const map = new Map<string, Membership['user']>();
+    const map = new Map<string, TaskBoardMembership['user']>();
     for (const m of memberships) {
       map.set(m.userId, m.user);
     }
@@ -255,10 +207,7 @@ export function ProjectTasks({
           </div>
         ) : (
           filteredTasks.map((task) => {
-            const priorityMeta = PRIORITY_META[task.priority.toLowerCase()] ?? {
-              label: task.priority,
-              color: 'slate' as BadgeColor,
-            };
+            const priorityMeta = getPriorityMeta(task.priority);
             const visibleAssignees = task.assigneeIds.slice(0, 3);
             const overflowCount = Math.max(task.assigneeIds.length - 3, 0);
 
