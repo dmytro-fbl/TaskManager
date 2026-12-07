@@ -229,3 +229,22 @@ export const ChevronDownIcon: React.FC<IconProps> = ({ size = 16, className }) =
     <path d="M6 9l6 6 6-6" />
   </svg>
 );
+
+export const ListIcon: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...base(size, className)}>
+    <path d="M8 6h13" />
+    <path d="M8 12h13" />
+    <path d="M8 18h13" />
+    <path d="M3 6h.01" />
+    <path d="M3 12h.01" />
+    <path d="M3 18h.01" />
+  </svg>
+);
+
+export const KanbanBoardIcon: React.FC<IconProps> = ({ size = 16, className }) => (
+  <svg {...base(size, className)}>
+    <rect x="3" y="4" width="5" height="16" rx="1" />
+    <rect x="10" y="4" width="5" height="11" rx="1" />
+    <rect x="17" y="4" width="4" height="14" rx="1" />
+  </svg>
+);
