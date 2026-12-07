@@ -42,8 +42,8 @@ export interface ProjectRole {
 
 export const PRIORITY_META: Record<string, { label: string; color: BadgeColor }> = {
   critical: { label: 'Критичний', color: 'red' },
-  high: { label: 'Високий', color: 'red' },
-  medium: { label: 'Середній', color: 'amber' },
+  high: { label: 'Високий', color: 'amber' },
+  medium: { label: 'Середній', color: 'blue' },
   low: { label: 'Низький', color: 'slate' },
 };
 

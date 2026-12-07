@@ -116,8 +116,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               isLeaving ? 'animate-toast-exit' : 'animate-toast-enter'
             } ${
               toast.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+                ? 'bg-emerald-50/95 border-emerald-200/80 text-emerald-800'
+                : 'bg-rose-50/95 border-rose-200/80 text-rose-700'
             }`}
           >
             {toast.type === 'ok' && (
