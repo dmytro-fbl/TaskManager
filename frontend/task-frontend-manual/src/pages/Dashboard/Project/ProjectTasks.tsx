@@ -153,7 +153,7 @@ export function ProjectTasks({
           },
         },
       });
-      showToast('Статус завдання оновлено');
+      showToast('Статус завдання оновлено', 'ok', 1400);
     } catch (err) {
       showToast(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося змінити статус.',
