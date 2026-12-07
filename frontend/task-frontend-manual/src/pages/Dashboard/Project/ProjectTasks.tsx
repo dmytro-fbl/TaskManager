@@ -142,8 +142,17 @@ export function ProjectTasks({
   const handleStatusChange = async (taskId: string, statusId: string) => {
     if (isArchived) return;
     try {
-      await updateTaskStatus({ variables: { taskId, statusId } });
-      await tasksQuery.refetch();
+      await updateTaskStatus({
+        variables: { taskId, statusId },
+        optimisticResponse: {
+          updateTaskStatus: {
+            __typename: 'TaskItem',
+            id: taskId,
+            statusId,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      });
       showToast('Статус завдання оновлено');
     } catch (err) {
       showToast(
