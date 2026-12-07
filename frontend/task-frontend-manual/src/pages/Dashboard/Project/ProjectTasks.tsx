@@ -12,7 +12,13 @@ import {
   UPDATE_TASK_STATUS,
 } from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
-import { PlusIcon, SearchIcon, TrashIcon } from '../../../components/icons';
+import {
+  KanbanBoardIcon,
+  ListIcon,
+  PlusIcon,
+  SearchIcon,
+  TrashIcon,
+} from '../../../components/icons';
 import {
   Badge,
   Button,
@@ -21,63 +27,27 @@ import {
   compactSelectClass,
   inputClass,
   useToast,
-  type BadgeColor,
 } from '../../../components/ui';
 import { CreateTaskModal } from './CreateTaskModal';
+import { ProjectKanbanBoard } from './ProjectKanbanBoard';
+import {
+  getInitials,
+  getPriorityMeta,
+  type ProjectRole,
+  type ProjectStatus,
+  type ProjectTask,
+  type TaskBoardMembership,
+} from './taskBoardUtils';
 
-interface ProjectTask {
-  id: string;
-  projectId: string;
-  authorId: string;
-  assigneeIds: string[];
-  statusId: string;
-  title: string;
-  notes?: string | null;
-  priority: string;
-  startDate?: string | null;
-  dueDate?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+type TaskViewMode = 'list' | 'board';
+const TASKS_VIEW_STORAGE_KEY = 'tasktracker:tasks-view-mode';
 
-interface ProjectStatus {
-  id: string;
-  name: string;
-  category: string;
-  color?: string | null;
-  sortOrder: number;
-  isFinal: boolean;
-}
-
-interface Membership {
-  id: string;
-  userId: string;
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    isAdmin: boolean;
-  };
-}
-
-interface ProjectRole {
-  id: string;
-  name: string;
-}
-
-const PRIORITY_META: Record<string, { label: string; color: BadgeColor }> = {
-  critical: { label: 'Критичний', color: 'red' },
-  high: { label: 'Високий', color: 'red' },
-  medium: { label: 'Середній', color: 'amber' },
-  low: { label: 'Низький', color: 'slate' },
-};
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+function readInitialViewMode(): TaskViewMode {
+  try {
+    return localStorage.getItem(TASKS_VIEW_STORAGE_KEY) === 'board' ? 'board' : 'list';
+  } catch {
+    return 'list';
   }
-  return name.slice(0, 2).toUpperCase();
 }
 
 export function ProjectTasks({
@@ -90,11 +60,21 @@ export function ProjectTasks({
   const navigate = useNavigate();
   const { showToast } = useToast();
 
+  const [viewMode, setViewMode] = useState<TaskViewMode>(readInitialViewMode);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<ProjectTask | null>(null);
+
+  const handleViewModeChange = (mode: TaskViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(TASKS_VIEW_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  };
 
   const tasksQuery = useQuery<{ projectTasks: ProjectTask[] }>(GET_PROJECT_TASKS, {
     variables: { projectId },
@@ -109,7 +89,7 @@ export function ProjectTasks({
     },
   );
 
-  const membershipsQuery = useQuery<{ projectMemberships: Membership[] }>(
+  const membershipsQuery = useQuery<{ projectMemberships: TaskBoardMembership[] }>(
     GET_PROJECT_MEMBERSHIPS,
     {
       variables: { projectId },
@@ -137,7 +117,7 @@ export function ProjectTasks({
   const roles = rolesQuery.data?.projectRoles ?? [];
 
   const membersById = useMemo(() => {
-    const map = new Map<string, Membership['user']>();
+    const map = new Map<string, TaskBoardMembership['user']>();
     for (const m of memberships) {
       map.set(m.userId, m.user);
     }
@@ -151,19 +131,29 @@ export function ProjectTasks({
         !q ||
         task.title.toLowerCase().includes(q) ||
         (task.notes?.toLowerCase().includes(q) ?? false);
-      const matchesStatus = statusFilter === 'all' || task.statusId === statusFilter;
+      const matchesStatus =
+        viewMode === 'board' || statusFilter === 'all' || task.statusId === statusFilter;
       const matchesPriority =
         priorityFilter === 'all' || task.priority.toLowerCase() === priorityFilter;
       return matchesSearch && matchesStatus && matchesPriority;
     });
-  }, [tasks, searchQuery, statusFilter, priorityFilter]);
+  }, [tasks, searchQuery, statusFilter, priorityFilter, viewMode]);
 
   const handleStatusChange = async (taskId: string, statusId: string) => {
     if (isArchived) return;
     try {
-      await updateTaskStatus({ variables: { taskId, statusId } });
-      await tasksQuery.refetch();
-      showToast('Статус завдання оновлено');
+      await updateTaskStatus({
+        variables: { taskId, statusId },
+        optimisticResponse: {
+          updateTaskStatus: {
+            __typename: 'TaskItem',
+            id: taskId,
+            statusId,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      });
+      showToast('Статус завдання оновлено', 'ok', 1400);
     } catch (err) {
       showToast(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося змінити статус.',
@@ -201,18 +191,20 @@ export function ProjectTasks({
           />
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className={`${inputClass} w-auto`}
-        >
-          <option value="all">Усі статуси</option>
-          {statuses.map((status) => (
-            <option key={status.id} value={status.id}>
-              {status.name}
-            </option>
-          ))}
-        </select>
+        {viewMode === 'list' && (
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={`${inputClass} w-auto`}
+          >
+            <option value="all">Усі статуси</option>
+            {statuses.map((status) => (
+              <option key={status.id} value={status.id}>
+                {status.name}
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           value={priorityFilter}
@@ -226,111 +218,154 @@ export function ProjectTasks({
           <option value="low">Низький</option>
         </select>
 
-        <Button
-          variant="primary"
-          disabled={isArchived}
-          onClick={() => setIsCreateModalOpen(true)}
-          className="ml-auto"
-        >
-          <PlusIcon className="w-4 h-4" />
-          <span>Створити таску</span>
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Режим відображення завдань"
+            className="inline-flex bg-slate-100/80 rounded-xl p-1 text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white shadow-sm font-medium text-slate-900'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <ListIcon className="w-3.5 h-3.5" />
+              <span>Список</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('board')}
+              aria-pressed={viewMode === 'board'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                viewMode === 'board'
+                  ? 'bg-white shadow-sm font-medium text-slate-900'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <KanbanBoardIcon className="w-3.5 h-3.5" />
+              <span>Дошка</span>
+            </button>
+          </div>
+
+          <Button
+            variant="primary"
+            disabled={isArchived}
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            <PlusIcon className="w-4 h-4" />
+            <span>Створити таску</span>
+          </Button>
+        </div>
       </div>
 
-      <Card className="divide-y divide-slate-100">
-        {tasksQuery.loading && !tasksQuery.data ? (
-          <div className="p-8 text-center text-sm text-slate-400">
-            Завантаження завдань...
-          </div>
-        ) : tasksQuery.error ? (
-          <div className="p-6 text-center text-sm text-red-600">
-            {getFriendlyErrorMessage(tasksQuery.error as CustomApolloError) ||
-              'Не вдалося завантажити завдання.'}
-          </div>
-        ) : filteredTasks.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">
-            {tasks.length === 0
-              ? 'У цьому проєкті ще немає завдань.'
-              : 'За вашим фільтром завдань не знайдено.'}
-          </div>
-        ) : (
-          filteredTasks.map((task) => {
-            const priorityMeta = PRIORITY_META[task.priority.toLowerCase()] ?? {
-              label: task.priority,
-              color: 'slate' as BadgeColor,
-            };
-            const visibleAssignees = task.assigneeIds.slice(0, 3);
-            const overflowCount = Math.max(task.assigneeIds.length - 3, 0);
+      {tasksQuery.loading && !tasksQuery.data ? (
+        <Card className="p-8 text-center text-sm text-slate-400">
+          Завантаження завдань...
+        </Card>
+      ) : tasksQuery.error ? (
+        <Card className="p-6 text-center text-sm text-red-600">
+          {getFriendlyErrorMessage(tasksQuery.error as CustomApolloError) ||
+            'Не вдалося завантажити завдання.'}
+        </Card>
+      ) : viewMode === 'board' ? (
+        <ProjectKanbanBoard
+          tasks={filteredTasks}
+          statuses={statuses}
+          membersById={membersById}
+          isArchived={isArchived}
+          onOpenTask={(taskId) => navigate(`/projects/${projectId}/tasks/${taskId}`)}
+          onMoveStatus={handleStatusChange}
+          onRequestDelete={setTaskToDelete}
+        />
+      ) : (
+        <Card className="divide-y divide-slate-100">
+          {filteredTasks.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-400">
+              {tasks.length === 0
+                ? 'У цьому проєкті ще немає завдань.'
+                : 'За вашим фільтром завдань не знайдено.'}
+            </div>
+          ) : (
+            filteredTasks.map((task) => {
+              const priorityMeta = getPriorityMeta(task.priority);
+              const visibleAssignees = task.assigneeIds.slice(0, 3);
+              const overflowCount = Math.max(task.assigneeIds.length - 3, 0);
 
-            return (
-              <div
-                key={task.id}
-                className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-slate-50/60 transition"
-              >
-                <button
-                  type="button"
-                  onClick={() => navigate(`/projects/${projectId}/tasks/${task.id}`)}
-                  className="font-medium text-slate-900 hover:text-blue-600 text-left flex-1 min-w-[11rem] cursor-pointer transition"
+              return (
+                <div
+                  key={task.id}
+                  className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-slate-50/60 transition"
                 >
-                  {task.title}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/projects/${projectId}/tasks/${task.id}`)}
+                    className="font-medium text-slate-900 hover:text-blue-600 text-left flex-1 min-w-[11rem] cursor-pointer transition"
+                  >
+                    {task.title}
+                  </button>
 
-                <Badge color={priorityMeta.color}>{priorityMeta.label}</Badge>
+                  <Badge color={priorityMeta.color}>{priorityMeta.label}</Badge>
 
-                <select
-                  disabled={isArchived}
-                  value={task.statusId}
-                  onChange={(e) => handleStatusChange(task.id, e.target.value)}
-                  className={compactSelectClass}
-                >
-                  {statuses.map((status) => (
-                    <option key={status.id} value={status.id}>
-                      {status.name}
-                    </option>
-                  ))}
-                </select>
+                  <select
+                    disabled={isArchived}
+                    value={task.statusId}
+                    onChange={(e) => handleStatusChange(task.id, e.target.value)}
+                    className={compactSelectClass}
+                  >
+                    {statuses.map((status) => (
+                      <option key={status.id} value={status.id}>
+                        {status.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <div className="flex -space-x-1.5 min-w-[4.5rem]">
-                  {visibleAssignees.map((userId) => {
-                    const user = membersById.get(userId);
-                    const displayName = user?.name || 'Учасник';
-                    return (
-                      <span
-                        key={userId}
-                        title={displayName}
-                        className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold grid place-items-center ring-2 ring-white"
-                      >
-                        {getInitials(displayName)}
+                  <div className="flex -space-x-1.5 min-w-[4.5rem]">
+                    {visibleAssignees.map((userId) => {
+                      const user = membersById.get(userId);
+                      const displayName = user?.name || 'Учасник';
+                      return (
+                        <span
+                          key={userId}
+                          title={displayName}
+                          className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-[10px] font-semibold grid place-items-center ring-2 ring-white"
+                        >
+                          {getInitials(displayName)}
+                        </span>
+                      );
+                    })}
+                    {overflowCount > 0 && (
+                      <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium grid place-items-center ring-2 ring-white">
+                        +{overflowCount}
                       </span>
-                    );
-                  })}
-                  {overflowCount > 0 && (
-                    <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium grid place-items-center ring-2 ring-white">
-                      +{overflowCount}
-                    </span>
-                  )}
+                    )}
+                  </div>
+
+                  <span className="text-xs text-slate-500 w-24">
+                    {task.dueDate
+                      ? new Date(task.dueDate).toLocaleDateString('uk-UA')
+                      : 'Без дедлайну'}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={isArchived}
+                    aria-label={`Видалити завдання ${task.title}`}
+                    onClick={() => setTaskToDelete(task)}
+                    className="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+                  >
+                    <TrashIcon className="w-4 h-4" />
+                  </button>
                 </div>
-
-                <span className="text-xs text-slate-500 w-24">
-                  {task.dueDate
-                    ? new Date(task.dueDate).toLocaleDateString('uk-UA')
-                    : 'Без дедлайну'}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={isArchived}
-                  aria-label={`Видалити завдання ${task.title}`}
-                  onClick={() => setTaskToDelete(task)}
-                  className="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
-                >
-                  <TrashIcon className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })
-        )}
-      </Card>
+              );
+            })
+          )}
+        </Card>
+      )}
 
       <CreateTaskModal
         isOpen={isCreateModalOpen}

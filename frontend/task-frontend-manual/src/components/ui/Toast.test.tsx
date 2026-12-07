@@ -43,7 +43,7 @@ describe('ToastProvider & useToast', () => {
 
     fireEvent.click(screen.getByLabelText('Закрити сповіщення'));
     act(() => {
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(350);
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
@@ -60,7 +60,7 @@ describe('ToastProvider & useToast', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(3500 + 200);
+      vi.advanceTimersByTime(2000 + 350);
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

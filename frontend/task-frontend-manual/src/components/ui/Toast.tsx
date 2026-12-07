@@ -19,13 +19,14 @@ interface ToastItem {
 }
 
 interface ToastContextValue {
-  showToast: (message: string, type?: ToastType) => void;
+  showToast: (message: string, type?: ToastType, durationMs?: number) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const TOAST_DURATION_MS = 3500;
-const TOAST_EXIT_MS = 180;
+const DEFAULT_OK_DURATION_MS = 2000;
+const DEFAULT_ERROR_DURATION_MS = 3800;
+const TOAST_EXIT_MS = 320;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastItem | null>(null);
@@ -60,21 +61,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }, TOAST_EXIT_MS);
   }, [clearTimers]);
 
-  const scheduleHide = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-    }
-    hideTimerRef.current = window.setTimeout(() => {
-      dismiss();
-    }, TOAST_DURATION_MS);
-  }, [dismiss]);
+  const scheduleHide = useCallback(
+    (durationMs: number) => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+      hideTimerRef.current = window.setTimeout(() => {
+        dismiss();
+      }, durationMs);
+    },
+    [dismiss],
+  );
 
   const showToast = useCallback(
-    (message: string, type: ToastType = 'ok') => {
+    (message: string, type: ToastType = 'ok', durationMs?: number) => {
+      const effectiveDuration =
+        durationMs ?? (type === 'error' ? DEFAULT_ERROR_DURATION_MS : DEFAULT_OK_DURATION_MS);
       const active = toastRef.current;
 
       if (active && active.message === message && active.type === type && !isLeavingRef.current) {
-        scheduleHide();
+        scheduleHide(effectiveDuration);
         return;
       }
 
@@ -89,7 +95,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       };
       toastRef.current = next;
       setToast(next);
-      scheduleHide();
+      scheduleHide(effectiveDuration);
     },
     [clearTimers, scheduleHide],
   );
@@ -110,8 +116,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               isLeaving ? 'animate-toast-exit' : 'animate-toast-enter'
             } ${
               toast.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+                ? 'bg-emerald-50/95 border-emerald-200/80 text-emerald-800'
+                : 'bg-rose-50/95 border-rose-200/80 text-rose-700'
             }`}
           >
             {toast.type === 'ok' && (
