@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import {
   ASSIGN_USER_TO_TASK,
@@ -66,18 +66,27 @@ export function CreateTaskModal({
   const [dueDate, setDueDate] = useState('');
   const [assignees, setAssignees] = useState<DraftAssignee[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setTitle('');
-    setNotes('');
-    setStatusId(statuses[0]?.id ?? '');
-    setPriority('medium');
-    setStartDate('');
-    setDueDate('');
-    setAssignees([]);
-    setFormError(null);
+    if (isOpen && !wasOpenRef.current) {
+      setTitle('');
+      setNotes('');
+      setStatusId(statuses[0]?.id ?? '');
+      setPriority('medium');
+      setStartDate('');
+      setDueDate('');
+      setAssignees([]);
+      setFormError(null);
+    }
+    wasOpenRef.current = isOpen;
   }, [isOpen, statuses]);
+
+  useEffect(() => {
+    if (isOpen && !statusId && statuses.length > 0) {
+      setStatusId(statuses[0].id);
+    }
+  }, [isOpen, statusId, statuses]);
 
   const [createTask, { loading: creating }] = useMutation<{
     createTask: { id: string } | null;
@@ -114,6 +123,11 @@ export function CreateTaskModal({
 
     if (notes.trim().length > TASK_NOTES_MAX_LENGTH) {
       setFormError(`Опис не може перевищувати ${TASK_NOTES_MAX_LENGTH} символів.`);
+      return;
+    }
+
+    if (startDate && dueDate && dueDate < startDate) {
+      setFormError('Дедлайн не може бути раніше дати початку.');
       return;
     }
 
@@ -170,22 +184,38 @@ export function CreateTaskModal({
       });
 
       const createdTaskId = result.data?.createTask?.id;
+      let assignmentError: string | null = null;
+
       if (createdTaskId && parsedAssignees.length > 0) {
         for (const assignee of parsedAssignees) {
-          await assignUser({
-            variables: {
-              taskId: createdTaskId,
-              userId: assignee.userId,
-              roleId: assignee.roleId,
-              estimatedHours: assignee.decimalHours,
-            },
-          });
+          try {
+            await assignUser({
+              variables: {
+                taskId: createdTaskId,
+                userId: assignee.userId,
+                roleId: assignee.roleId,
+                estimatedHours: assignee.decimalHours,
+              },
+            });
+          } catch (assignErr) {
+            assignmentError =
+              getFriendlyErrorMessage(assignErr as CustomApolloError) ||
+              'Не вдалося призначити одного з виконавців.';
+          }
         }
       }
 
-      showToast('Завдання створено');
       await onCreated();
       onClose();
+
+      if (assignmentError) {
+        showToast(
+          `Завдання створено, але не всіх виконавців призначено: ${assignmentError}`,
+          'error',
+        );
+      } else {
+        showToast('Завдання створено');
+      }
     } catch (err) {
       setFormError(
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося створити завдання.',
