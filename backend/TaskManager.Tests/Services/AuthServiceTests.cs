@@ -82,6 +82,36 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task LoginAsync_DoesNotRevealInactiveStatus_WhenPasswordIsWrong()
+    {
+        PasswordHasher.CreatePasswordHash("Secret123!", out var hash, out var salt);
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = "blocked@test.com",
+            PasswordHash = hash,
+            PasswordSalt = salt,
+            IsActive = false
+        };
+        _userRepoMock.Setup(r => r.GetUserByEmail("blocked@test.com")).ReturnsAsync(user);
+
+        var ex = await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.LoginAsync(new LoginRequest { Email = "  Blocked@Test.com ", Password = "WrongPassword!" }));
+
+        Assert.Contains("Неправильний email або пароль", ex.Message);
+        Assert.DoesNotContain("активовано", ex.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_RejectsOverlongPasswordWithoutQueryingRepository()
+    {
+        await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.LoginAsync(new LoginRequest { Email = "alice@test.com", Password = new string('x', 129) }));
+
+        _userRepoMock.Verify(r => r.GetUserByEmail(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task LoginAsync_Throws_WhenPasswordIncorrect()
     {
         PasswordHasher.CreatePasswordHash("Secret123!", out var hash, out var salt);
