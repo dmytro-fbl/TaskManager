@@ -197,8 +197,9 @@ namespace TaskManager.API.Repositories.TasksRepository
                     SELECT 1
                     FROM app.tasks t
                     LEFT JOIN app.task_assignments ta ON t.id = ta.task_id
+                    LEFT JOIN app.worklogs w ON t.id = w.task_id
                     WHERE t.project_id = @projectId
-                      AND (t.author_id = @userId OR ta.user_id = @userId)
+                      AND (t.author_id = @userId OR ta.user_id = @userId OR w.user_id = @userId)
                 );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { projectId, userId });
