@@ -48,8 +48,17 @@ public class PasswordHasherTests
     [InlineData("$pbkdf2-sha512$v1$invalid$aGFzaA==", "c2FsdA==")]
     [InlineData("$pbkdf2-sha512$v1$0$aGFzaA==", "c2FsdA==")]
     [InlineData("$pbkdf2-sha512$v1$100000$not-base64!!!", "c2FsdA==")]
+    [InlineData("$pbkdf2-sha512$v1$100000$", "c2FsdA==")]
     public void VerifyPasswordHash_ReturnsFalseForMalformedInputs(string storedHash, string storedSalt)
     {
         Assert.False(PasswordHasher.VerifyPasswordHash("AnyPassword", storedHash, storedSalt));
+    }
+
+    [Fact]
+    public void NeedsRehash_ReturnsTrue_WhenIterationCountBelowDefault()
+    {
+        Assert.True(PasswordHasher.NeedsRehash("$pbkdf2-sha512$v1$10000$aGFzaA=="));
+        Assert.True(PasswordHasher.NeedsRehash(""));
+        Assert.False(PasswordHasher.NeedsRehash("$pbkdf2-sha512$v1$100000$aGFzaA=="));
     }
 }

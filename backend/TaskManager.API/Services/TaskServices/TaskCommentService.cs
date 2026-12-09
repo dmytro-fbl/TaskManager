@@ -43,7 +43,7 @@ namespace TaskManager.API.Services
             return (task.ProjectId, user);
         }
 
-        private async Task<Guid> CheckProjectAccessAsync(Guid taskId, Guid userId)
+        private async Task<(Guid ProjectId, Models.User User)> CheckProjectAccessAsync(Guid taskId, Guid userId)
         {
             var (projectId, user) = await CheckReadAccessAsync(taskId, userId);
 
@@ -52,7 +52,7 @@ namespace TaskManager.API.Services
             if (!hasAccess)
                 throw new GraphQLException("У вас немає доступу до цього проєкту.");
 
-            return projectId;
+            return (projectId, user);
         }
 
         public async Task<IEnumerable<TaskComment>> GetCommentsByTaskIdAsync(Guid taskId, Guid userId)
@@ -72,7 +72,7 @@ namespace TaskManager.API.Services
 
         public async Task<TaskComment> CreateCommentAsync(CreateTaskCommentInput input, Guid userId)
         {
-            var projectId = await CheckProjectAccessAsync(input.TaskId, userId);
+            var (projectId, _) = await CheckProjectAccessAsync(input.TaskId, userId);
             await _accessService.EnsureProjectNotArchivedAsync(projectId);
 
             if (string.IsNullOrWhiteSpace(input.Body))
@@ -110,12 +110,10 @@ namespace TaskManager.API.Services
             if (comment == null) throw new GraphQLException("Коментар не знайдено.");
             if (comment.IsDeleted) throw new GraphQLException("Не можна редагувати видалений коментар.");
 
-            var task = await _taskRepository.GetTaskByIdAsync(comment.TaskId);
-            if (task != null) await _accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+            var (projectId, user) = await CheckProjectAccessAsync(comment.TaskId, userId);
+            await _accessService.EnsureProjectNotArchivedAsync(projectId);
 
-            var user = await _userRepository.GetUserByIdAsync(userId);
-
-            if (comment.AuthorId != userId && (user == null || !user.IsAdmin))
+            if (comment.AuthorId != userId && !user.IsAdmin)
                 throw new GraphQLException("У вас немає прав для редагування цього коментаря.");
 
             await _commentRepository.UpdateAsync(input.CommentId, input.Body.Trim());
@@ -130,12 +128,10 @@ namespace TaskManager.API.Services
             if (comment == null) throw new GraphQLException("Коментар не знайдено.");
             if (comment.IsDeleted) throw new GraphQLException("Коментар вже видалено.");
 
-            var task = await _taskRepository.GetTaskByIdAsync(comment.TaskId);
-            if (task != null) await _accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+            var (projectId, user) = await CheckProjectAccessAsync(comment.TaskId, userId);
+            await _accessService.EnsureProjectNotArchivedAsync(projectId);
 
-            var user = await _userRepository.GetUserByIdAsync(userId);
-
-            if (comment.AuthorId != userId && (user == null || !user.IsAdmin))
+            if (comment.AuthorId != userId && !user.IsAdmin)
                 throw new GraphQLException("У вас немає прав для видалення цього коментаря.");
 
             await _commentRepository.DeleteAsync(input.CommentId);

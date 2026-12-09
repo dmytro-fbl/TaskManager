@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Dapper;
 using Npgsql;
 using TaskManager.API.Models;
@@ -42,43 +43,57 @@ namespace TaskManager.API.Repositories
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
 
+            var normalizedEmail = email.Trim();
+
             const string sql = @"
                 SELECT id, name, email, password_hash, password_salt, is_admin, is_active,
                        refresh_token, refresh_token_expiry_time
                 FROM app.users
-                WHERE email = @email;";
+                WHERE LOWER(email) = LOWER(@email);";
 
-            return await connection.QuerySingleOrDefaultAsync<User>(sql, new { email });
+            return await connection.QuerySingleOrDefaultAsync<User>(sql, new { email = normalizedEmail });
         }
 
         public async Task<string> GenerateInviteAsync(string email, bool isAdmin)
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
 
-            const string checkSql = "SELECT is_active FROM app.users WHERE email = @email;";
-            var isActive = await connection.QuerySingleOrDefaultAsync<bool?>(checkSql, new { email });
+            var normalizedEmail = email.Trim().ToLowerInvariant();
 
-            if (isActive == true)
+            const string checkSql = @"
+                SELECT is_active, (password_hash IS NOT NULL) AS has_password
+                FROM app.users
+                WHERE LOWER(email) = LOWER(@email);";
+
+            var existing = await connection.QuerySingleOrDefaultAsync<ExistingUserInviteState>(
+                checkSql,
+                new { email = normalizedEmail });
+
+            if (existing != null && existing.HasPassword)
             {
-                throw new GraphQLException("Користувач з таким email вже зареєстрований та активний.");
+                throw new GraphQLException(existing.IsActive
+                    ? "Користувач з таким email вже зареєстрований та активний."
+                    : "Користувач з таким email вже зареєстрований, але деактивований. Активуйте його в адмін-панелі замість повторного запрошення.");
             }
 
-            var inviteToken = Guid.NewGuid().ToString("N");
+            var inviteToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             var expiresAt = DateTime.UtcNow.AddHours(24);
 
-            if (isActive.HasValue)
+            if (existing != null)
             {
                 const string updateSql = @"
                     UPDATE app.users
                     SET invite_token = @inviteToken,
                         invite_expires_at = @expiresAt,
-                        is_admin = @isAdmin
-                    WHERE email = @email
+                        is_admin = @isAdmin,
+                        updated_at = now()
+                    WHERE LOWER(email) = LOWER(@email)
+                      AND password_hash IS NULL
                     RETURNING invite_token;";
 
                 var updatedToken = await connection.ExecuteScalarAsync<string?>(
                     updateSql,
-                    new { email, inviteToken, expiresAt, isAdmin });
+                    new { email = normalizedEmail, inviteToken, expiresAt, isAdmin });
 
                 return updatedToken ?? throw new GraphQLException("Помилка оновлення токена.");
             }
@@ -90,9 +105,15 @@ namespace TaskManager.API.Repositories
 
             var insertedToken = await connection.ExecuteScalarAsync<string?>(
                 insertSql,
-                new { email, inviteToken, expiresAt, isAdmin });
+                new { email = normalizedEmail, inviteToken, expiresAt, isAdmin });
 
             return insertedToken ?? throw new GraphQLException("Помилка генерації токена.");
+        }
+
+        private sealed class ExistingUserInviteState
+        {
+            public bool IsActive { get; set; }
+            public bool HasPassword { get; set; }
         }
 
         public async Task<string?> GetEmailByInviteTokenAsync(string token)
@@ -120,11 +141,13 @@ namespace TaskManager.API.Repositories
                     password_salt = @passwordSalt,
                     invite_token = NULL,
                     invite_expires_at = NULL,
-                    is_active = true
+                    is_active = true,
+                    updated_at = now()
                 WHERE invite_token = @token
-                  AND invite_expires_at > now();";
+                  AND invite_expires_at > now()
+                  AND password_hash IS NULL;";
 
-            return await connection.ExecuteAsync(sql, new { name, passwordHash, passwordSalt, token }) > 0;
+            return await connection.ExecuteAsync(sql, new { name = name.Trim(), passwordHash, passwordSalt, token }) > 0;
         }
 
         public async Task<User?> GetUserByIdAsync(Guid id)
@@ -182,6 +205,8 @@ namespace TaskManager.API.Repositories
             const string sql = @"
                 UPDATE app.users
                 SET is_active = @isActive,
+                    refresh_token = CASE WHEN @isActive THEN refresh_token ELSE NULL END,
+                    refresh_token_expiry_time = CASE WHEN @isActive THEN refresh_token_expiry_time ELSE NULL END,
                     updated_at = now()
                 WHERE id = @userId;";
 

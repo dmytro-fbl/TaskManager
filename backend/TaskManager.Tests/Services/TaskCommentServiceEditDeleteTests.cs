@@ -33,9 +33,11 @@ public partial class TaskCommentServiceTests
         _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
-            .ReturnsAsync(new User { Id = authorId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = true });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(adminId))
-            .ReturnsAsync(new User { Id = adminId, IsAdmin = true });
+            .ReturnsAsync(new User { Id = adminId, IsAdmin = true, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId))
+            .ReturnsAsync(true);
 
         var byAuthor = await _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = " Updated " }, authorId);
         var byAdmin = await _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Updated" }, adminId);
@@ -84,9 +86,13 @@ public partial class TaskCommentServiceTests
         _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(strangerId))
-            .ReturnsAsync(new User { Id = strangerId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = strangerId, IsAdmin = false, IsActive = true });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
-            .ReturnsAsync(new User { Id = authorId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId))
+            .ReturnsAsync(true);
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, strangerId))
+            .ReturnsAsync(true);
 
         await Assert.ThrowsAsync<GraphQLException>(() =>
             _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, strangerId));
@@ -96,6 +102,72 @@ public partial class TaskCommentServiceTests
 
         _commentRepoMock.Setup(r => r.GetByIdAsync(commentId))
             .ReturnsAsync(new TaskComment { Id = commentId, IsDeleted = true });
+        await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, authorId));
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteCommentAsync_Throw_WhenAuthorOrAdminIsDeactivated()
+    {
+        var commentId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
+        var adminId = Guid.NewGuid();
+
+        _commentRepoMock.Setup(r => r.GetByIdAsync(commentId))
+            .ReturnsAsync(new TaskComment { Id = commentId, TaskId = taskId, AuthorId = authorId, Body = "Old", IsDeleted = false });
+        _taskRepoMock.Setup(r => r.GetTaskByIdAsync(taskId))
+            .ReturnsAsync(new TaskItem { Id = taskId, ProjectId = projectId });
+        _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = false });
+        _userRepoMock.Setup(r => r.GetUserByIdAsync(adminId))
+            .ReturnsAsync(new User { Id = adminId, IsAdmin = true, IsActive = false });
+
+        var exAuthorEdit = await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Edited" }, authorId));
+        var exAuthorDelete = await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, authorId));
+        var exAdminEdit = await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Edited" }, adminId));
+        var exAdminDelete = await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, adminId));
+
+        Assert.Contains("деактивовано", exAuthorEdit.Message);
+        Assert.Contains("деактивовано", exAuthorDelete.Message);
+        Assert.Contains("деактивовано", exAdminEdit.Message);
+        Assert.Contains("деактивовано", exAdminDelete.Message);
+        _commentRepoMock.Verify(r => r.UpdateAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        _commentRepoMock.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteCommentAsync_Throw_WhenAuthorRemovedFromProjectOrTaskMissing()
+    {
+        var commentId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var authorId = Guid.NewGuid();
+
+        _commentRepoMock.Setup(r => r.GetByIdAsync(commentId))
+            .ReturnsAsync(new TaskComment { Id = commentId, TaskId = taskId, AuthorId = authorId, Body = "Old", IsDeleted = false });
+        _taskRepoMock.Setup(r => r.GetTaskByIdAsync(taskId))
+            .ReturnsAsync(new TaskItem { Id = taskId, ProjectId = projectId });
+        _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId))
+            .ReturnsAsync(false);
+
+        await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Edited" }, authorId));
+        await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, authorId));
+
+        // Missing task must also throw instead of skipping archive check
+        _taskRepoMock.Setup(r => r.GetTaskByIdAsync(taskId))
+            .ReturnsAsync((TaskItem?)null);
+        await Assert.ThrowsAsync<GraphQLException>(() =>
+            _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Edited" }, authorId));
         await Assert.ThrowsAsync<GraphQLException>(() =>
             _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, authorId));
     }

@@ -367,3 +367,9 @@ dist-ssr/
 
 # JetBrains IDEs
 .idea/
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+

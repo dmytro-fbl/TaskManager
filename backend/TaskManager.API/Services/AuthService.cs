@@ -16,18 +16,23 @@ namespace TaskManager.API.Services
             _tokenService = tokenService;
         }
 
+        private const int MaxPasswordLength = 128;
+
         public async Task<AuthPayload> LoginAsync(LoginRequest request)
         {
-            var user = await _userRepository.GetUserByEmail(request.Email);
-
-            if ((user == null || user.PasswordHash == null || user.PasswordSalt == null))
+            if (string.IsNullOrWhiteSpace(request.Email)
+                || string.IsNullOrEmpty(request.Password)
+                || request.Password.Length > MaxPasswordLength)
             {
                 throw new GraphQLException("Неправильний email або пароль");
             }
 
-            if (!user.IsActive)
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var user = await _userRepository.GetUserByEmail(normalizedEmail);
+
+            if (user == null || user.PasswordHash == null || user.PasswordSalt == null)
             {
-                throw new GraphQLException("Ваш аккаунт не активовано");
+                throw new GraphQLException("Неправильний email або пароль");
             }
 
             bool isPasswordValid = PasswordHasher.VerifyPasswordHash(
@@ -38,6 +43,11 @@ namespace TaskManager.API.Services
             if (!isPasswordValid)
             {
                 throw new GraphQLException("Неправильний email або пароль");
+            }
+
+            if (!user.IsActive)
+            {
+                throw new GraphQLException("Ваш аккаунт не активовано");
             }
 
             if (PasswordHasher.NeedsRehash(user.PasswordHash))

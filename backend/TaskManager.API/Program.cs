@@ -1,10 +1,12 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Text;
 using System.Threading.RateLimiting;
 using TaskManager.API.DTOs.Dashboard;
+using TaskManager.API.Extensions;
 using TaskManager.API.GraphQL.DataLoaders;
 using TaskManager.API.GraphQL.Extensions;
 using TaskManager.API.Infrastructure;
@@ -77,17 +79,31 @@ namespace TaskManager.API
                 });
 
             // 4. Authorization & Rate Limiting & Health Checks
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            });
             builder.Services.AddAuthorization();
-            builder.Services.AddHealthChecks();
+            builder.Services.AddHealthChecks()
+                .AddCheck<PostgresHealthCheck>("postgresql");
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.AddFixedWindowLimiter("graphql", limiterOptions =>
+                options.AddPolicy("graphql", httpContext =>
                 {
-                    limiterOptions.PermitLimit = 120;
-                    limiterOptions.Window = TimeSpan.FromMinutes(1);
-                    limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    limiterOptions.QueueLimit = 0;
+                    var partitionKey = httpContext.User.TryGetUserId(out var userId)
+                        ? $"user:{userId}"
+                        : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey,
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 120,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        });
                 });
             });
 
@@ -152,10 +168,18 @@ namespace TaskManager.API
 
             var app = builder.Build();
 
-            app.UseHttpsRedirection();
+            app.UseForwardedHeaders();
+            var useHttpsRedirection = builder.Configuration.GetValue(
+                "HttpsRedirection:Enabled",
+                !string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase));
+            if (useHttpsRedirection)
+            {
+                app.UseHttpsRedirection();
+            }
+
             app.UseCors("AllowReact");
-            app.UseRateLimiter();
             app.UseAuthentication();
+            app.UseRateLimiter();
             app.UseAuthorization();
 
             app.MapHealthChecks("/health");
@@ -163,22 +187,23 @@ namespace TaskManager.API
 
             try
             {
-                using var connection = new NpgsqlConnection(connectionString);
-                connection.Open();
+                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
+                {
+                    DatabaseMigrator.Migrate(connectionString, app.Logger);
+                }
+
+                var dataSource = app.Services.GetRequiredService<NpgsqlDataSource>();
+                using var connection = dataSource.OpenConnection();
 
                 using var command = new NpgsqlCommand("SELECT 1", connection);
                 var result = command.ExecuteScalar();
 
                 app.Logger.LogInformation("PostgreSQL connection verified (SELECT 1 => {Result})", result);
-
-                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
-                {
-                    DatabaseMigrator.Migrate(connectionString, app.Logger);
-                }
             }
             catch (Exception ex)
             {
-                app.Logger.LogError(ex, "PostgreSQL startup initialization failed");
+                app.Logger.LogCritical(ex, "PostgreSQL startup initialization failed; aborting startup");
+                throw;
             }
 
             app.Run();
