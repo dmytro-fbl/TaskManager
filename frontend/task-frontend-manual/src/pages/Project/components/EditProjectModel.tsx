@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import {
   TOGGLE_PROJECT_ARCHIVE,
@@ -51,24 +51,29 @@ export function EditProjectModal({
   );
   const [deadline, setDeadline] = useState(toDateInputValue(project.deadline));
   const [formError, setFormError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
   const isArchived = Boolean(project.isArchived) || project.status?.toLowerCase() === 'archived';
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setTitle(project.title);
-    setDescription(project.description || '');
-    setBudgetCap(
-      project.budgetCap !== null && project.budgetCap !== undefined
-        ? String(project.budgetCap)
-        : '',
-    );
-    setDeadline(toDateInputValue(project.deadline));
-    setFormError(null);
-  }, [isOpen, project]);
-
-  const [updateProject, { loading: saving, error }] = useMutation(UPDATE_PROJECT);
+  const [updateProject, { loading: saving, error, reset: resetUpdate }] =
+    useMutation(UPDATE_PROJECT);
   const [toggleArchive, { loading: togglingArchive }] = useMutation(TOGGLE_PROJECT_ARCHIVE);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      setTitle(project.title);
+      setDescription(project.description || '');
+      setBudgetCap(
+        project.budgetCap !== null && project.budgetCap !== undefined
+          ? String(project.budgetCap)
+          : '',
+      );
+      setDeadline(toDateInputValue(project.deadline));
+      setFormError(null);
+      resetUpdate();
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, project, resetUpdate]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,15 +92,21 @@ export function EditProjectModal({
       return;
     }
 
-    const parsedBudget = budgetCap.trim() ? parseFloat(budgetCap) : null;
-    if (parsedBudget !== null && (Number.isNaN(parsedBudget) || parsedBudget < 0)) {
-      setFormError('Бюджет не може бути від’ємним.');
+    const parsedBudget = budgetCap.trim() ? Number(budgetCap.trim()) : null;
+    if (parsedBudget !== null && (!Number.isFinite(parsedBudget) || parsedBudget < 0)) {
+      setFormError('Бюджет має бути коректним невід’ємним числом.');
       return;
     }
 
-    const parsedDeadline = deadline.trim()
-      ? new Date(`${deadline}T00:00:00.000Z`).toISOString()
-      : null;
+    let parsedDeadline: string | null = null;
+    if (deadline.trim()) {
+      const deadlineDate = new Date(`${deadline}T00:00:00.000Z`);
+      if (Number.isNaN(deadlineDate.getTime())) {
+        setFormError('Вкажіть коректну дату дедлайну.');
+        return;
+      }
+      parsedDeadline = deadlineDate.toISOString();
+    }
 
     try {
       await updateProject({
