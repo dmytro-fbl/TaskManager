@@ -6,3 +6,8 @@
 .vs/
 .idea/
 *.user
+.env
+.env.*
+!.env.example
+frontend/
+docs/
