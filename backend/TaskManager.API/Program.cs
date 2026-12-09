@@ -187,22 +187,23 @@ namespace TaskManager.API
 
             try
             {
-                using var connection = new NpgsqlConnection(connectionString);
-                connection.Open();
+                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
+                {
+                    DatabaseMigrator.Migrate(connectionString, app.Logger);
+                }
+
+                var dataSource = app.Services.GetRequiredService<NpgsqlDataSource>();
+                using var connection = dataSource.OpenConnection();
 
                 using var command = new NpgsqlCommand("SELECT 1", connection);
                 var result = command.ExecuteScalar();
 
                 app.Logger.LogInformation("PostgreSQL connection verified (SELECT 1 => {Result})", result);
-
-                if (builder.Configuration.GetValue("Database:RunMigrationsOnStartup", true))
-                {
-                    DatabaseMigrator.Migrate(connectionString, app.Logger);
-                }
             }
             catch (Exception ex)
             {
-                app.Logger.LogError(ex, "PostgreSQL startup initialization failed");
+                app.Logger.LogCritical(ex, "PostgreSQL startup initialization failed; aborting startup");
+                throw;
             }
 
             app.Run();
