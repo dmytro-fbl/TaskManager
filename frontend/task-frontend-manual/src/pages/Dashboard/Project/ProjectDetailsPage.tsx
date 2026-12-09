@@ -288,6 +288,7 @@ export function ProjectDetailsPage() {
           )}
           <ProjectMembersTable
             projectId={project.id}
+            projectOwnerId={project.ownerId}
             isArchived={isArchived || isViewerOnly}
           />
           <ProjectRolesPanel
