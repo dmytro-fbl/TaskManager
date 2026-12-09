@@ -28,12 +28,24 @@ namespace TaskManager.API.Utils
 
         public static bool NeedsRehash(string storedHash)
         {
-            return !storedHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal);
+            if (string.IsNullOrEmpty(storedHash) || !storedHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var payload = storedHash[Pbkdf2Prefix.Length..];
+            var separatorIndex = payload.IndexOf('$');
+            if (separatorIndex <= 0)
+            {
+                return true;
+            }
+
+            return !int.TryParse(payload[..separatorIndex], out var iterations) || iterations < DefaultIterations;
         }
 
         public static bool VerifyPasswordHash(string password, string storedHash, string storedSalt)
         {
-            if (string.IsNullOrEmpty(storedHash) || string.IsNullOrEmpty(storedSalt))
+            if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(storedHash) || string.IsNullOrEmpty(storedSalt))
             {
                 return false;
             }
@@ -68,6 +80,11 @@ namespace TaskManager.API.Utils
                     expectedHash = Convert.FromBase64String(payload[(separatorIndex + 1)..]);
                 }
                 catch (FormatException)
+                {
+                    return false;
+                }
+
+                if (expectedHash.Length == 0)
                 {
                     return false;
                 }
