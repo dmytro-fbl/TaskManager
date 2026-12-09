@@ -22,6 +22,7 @@ export interface WorkLogItem {
   taskId: string;
   userId: string;
   userName: string;
+  roleName?: string | null;
   hoursSpent: number;
   logDate: string;
   comment?: string | null;
@@ -60,7 +61,7 @@ export function TaskWorklogsCard({
   const [editMinutesInput, setEditMinutesInput] = useState('');
   const [editComment, setEditComment] = useState('');
 
-  const { data, loading, refetch } = useQuery<{ taskWorklogs: WorkLogItem[] }>(
+  const { data, loading, error, refetch } = useQuery<{ taskWorklogs: WorkLogItem[] }>(
     GET_TASK_WORKLOGS,
     {
       variables: { taskId },
@@ -258,12 +259,17 @@ export function TaskWorklogsCard({
       <div className="mt-4 divide-y divide-slate-100">
         {loading && !data ? (
           <p className="py-3 text-sm text-slate-400">Завантаження записів часу...</p>
+        ) : error && !data ? (
+          <p className="py-3 text-sm text-rose-600">
+            {getFriendlyErrorMessage(error) || 'Не вдалося завантажити записи часу.'}
+          </p>
         ) : worklogs.length === 0 ? (
           <p className="py-3 text-sm text-slate-400">Ще немає записів витраченого часу.</p>
         ) : (
           worklogs.map((log) => {
-            const roleName = roleByUserId.get(log.userId);
-            const canModifyLog = canEditTask && (isAdmin || log.userId === currentUserId);
+            const roleName = log.roleName || roleByUserId.get(log.userId);
+            const canEditLog = canEditTask && log.userId === currentUserId;
+            const canDeleteLog = canEditTask && (isAdmin || log.userId === currentUserId);
 
             if (editingWorkLogId === log.id) {
               return (
@@ -333,25 +339,29 @@ export function TaskWorklogsCard({
                   +{formatHoursMinutes(log.hoursSpent)}
                 </span>
 
-                {canModifyLog && (
+                {(canEditLog || canDeleteLog) && (
                   <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(log)}
-                      aria-label="Редагувати запис часу"
-                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
-                    >
-                      <EditIcon className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleting}
-                      onClick={() => handleDelete(log.id)}
-                      aria-label="Видалити запис часу"
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                    >
-                      <TrashIcon className="w-3.5 h-3.5" />
-                    </button>
+                    {canEditLog && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(log)}
+                        aria-label="Редагувати запис часу"
+                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
+                      >
+                        <EditIcon className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canDeleteLog && (
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => handleDelete(log.id)}
+                        aria-label="Видалити запис часу"
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                      >
+                        <TrashIcon className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

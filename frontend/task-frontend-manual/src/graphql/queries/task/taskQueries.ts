@@ -22,7 +22,7 @@ export const GET_PROJECT_TASKS = gql`
 export const GET_TASK_WORKLOGS = gql`
     query GetTaskWorklogs($taskId: UUID!) {
         taskWorklogs(taskId: $taskId) {
-            id taskId userId userName hoursSpent logDate comment
+            id taskId userId userName roleName hoursSpent logDate comment
         }
     }
 `;
