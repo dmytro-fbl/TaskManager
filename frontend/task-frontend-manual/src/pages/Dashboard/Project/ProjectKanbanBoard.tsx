@@ -68,7 +68,7 @@ export function ProjectKanbanBoard({
     const droppedId = event.dataTransfer?.getData('text/plain') || draggedTaskId;
     setDraggedTaskId(null);
 
-    if (!droppedId) return;
+    if (!droppedId || !taskStatusById.has(droppedId)) return;
     if (taskStatusById.get(droppedId) === targetStatusId) return;
 
     onMoveStatus(droppedId, targetStatusId);
