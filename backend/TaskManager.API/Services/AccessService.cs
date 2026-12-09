@@ -13,6 +13,7 @@ namespace TaskManager.API.Services
         private readonly IUserRepository _userRepository;
         private readonly IProjectRepository _projectRepository;
         private readonly IProjectMembershipRepository _membershipRepository;
+        private readonly Dictionary<Guid, User> _cachedActiveUsers = new();
 
         public AccessService(
             IUserRepository userRepository,
@@ -27,6 +28,11 @@ namespace TaskManager.API.Services
         public async Task<User> EnsureCurrentUserAsync(ClaimsPrincipal claimsPrincipal)
         {
             var userId = claimsPrincipal.GetUserId();
+            if (_cachedActiveUsers.TryGetValue(userId, out var cachedUser))
+            {
+                return cachedUser;
+            }
+
             var user = await _userRepository.GetUserByIdAsync(userId);
 
             if (user == null)
@@ -39,6 +45,7 @@ namespace TaskManager.API.Services
                 throw new GraphQLException("Ваш акаунт деактивовано.");
             }
 
+            _cachedActiveUsers[userId] = user;
             return user;
         }
 
@@ -93,7 +100,7 @@ namespace TaskManager.API.Services
 
         public async Task<Project> EnsureProjectNotArchivedAsync(Guid projectId)
         {
-            var project = await _projectRepository.GetProjectByIdAsync(projectId);
+            var project = await _projectRepository.GetProjectMetaAsync(projectId);
             if (project == null)
             {
                 throw new GraphQLException("Проєкт не знайдено.");

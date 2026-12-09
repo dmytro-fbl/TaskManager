@@ -68,10 +68,11 @@ public partial class AccessServiceTests
     public async Task EnsureProjectNotArchivedAsync_Throws_WhenArchivedByFlagOrStatus(bool isArchived, string status)
     {
         var projectId = Guid.NewGuid();
-        _projectRepoMock.Setup(r => r.GetProjectByIdAsync(projectId))
+        _projectRepoMock.Setup(r => r.GetProjectMetaAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId, IsArchived = isArchived, Status = status });
 
         await Assert.ThrowsAsync<GraphQLException>(() => _sut.EnsureProjectNotArchivedAsync(projectId));
+        _projectRepoMock.Verify(r => r.GetProjectByIdAsync(It.IsAny<Guid>()), Times.Never);
     }
 
     [Fact]
@@ -79,7 +80,7 @@ public partial class AccessServiceTests
     {
         var projectId = Guid.NewGuid();
         var project = new Project { Id = projectId, Title = "Active", IsArchived = false, Status = ProjectStatuses.Active };
-        _projectRepoMock.Setup(r => r.GetProjectByIdAsync(projectId)).ReturnsAsync(project);
+        _projectRepoMock.Setup(r => r.GetProjectMetaAsync(projectId)).ReturnsAsync(project);
 
         var result = await _sut.EnsureProjectNotArchivedAsync(projectId);
 
