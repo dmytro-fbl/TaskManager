@@ -33,9 +33,11 @@ public partial class TaskCommentServiceTests
         _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
-            .ReturnsAsync(new User { Id = authorId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = true });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(adminId))
-            .ReturnsAsync(new User { Id = adminId, IsAdmin = true });
+            .ReturnsAsync(new User { Id = adminId, IsAdmin = true, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId))
+            .ReturnsAsync(true);
 
         var byAuthor = await _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = " Updated " }, authorId);
         var byAdmin = await _sut.UpdateCommentAsync(new UpdateTaskCommentInput { CommentId = commentId, Body = "Updated" }, adminId);
@@ -84,9 +86,13 @@ public partial class TaskCommentServiceTests
         _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(strangerId))
-            .ReturnsAsync(new User { Id = strangerId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = strangerId, IsAdmin = false, IsActive = true });
         _userRepoMock.Setup(r => r.GetUserByIdAsync(authorId))
-            .ReturnsAsync(new User { Id = authorId, IsAdmin = false });
+            .ReturnsAsync(new User { Id = authorId, IsAdmin = false, IsActive = true });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, authorId))
+            .ReturnsAsync(true);
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, strangerId))
+            .ReturnsAsync(true);
 
         await Assert.ThrowsAsync<GraphQLException>(() =>
             _sut.DeleteCommentAsync(new DeleteTaskCommentInput { CommentId = commentId }, strangerId));
