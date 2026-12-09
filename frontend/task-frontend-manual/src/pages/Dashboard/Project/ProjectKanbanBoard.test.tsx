@@ -139,6 +139,31 @@ describe('ProjectKanbanBoard', () => {
     expect(onMoveStatus).toHaveBeenCalledWith('t-1', 's-prog');
   });
 
+  it('ignores drops carrying arbitrary text that is not a task id on the board', () => {
+    const onMoveStatus = vi.fn();
+
+    render(
+      <ProjectKanbanBoard
+        tasks={TASKS}
+        statuses={STATUSES}
+        membersById={MEMBERS_BY_ID}
+        onOpenTask={vi.fn()}
+        onMoveStatus={onMoveStatus}
+        onRequestDelete={vi.fn()}
+      />,
+    );
+
+    const progColumn = screen.getByTestId('kanban-column-s-prog');
+    const arbitraryDataTransfer = {
+      getData: vi.fn().mockReturnValue('some-highlighted-page-text'),
+    };
+
+    fireEvent.dragOver(progColumn, { dataTransfer: arbitraryDataTransfer });
+    fireEvent.drop(progColumn, { dataTransfer: arbitraryDataTransfer });
+
+    expect(onMoveStatus).not.toHaveBeenCalled();
+  });
+
   it('disables dragging and quick move buttons when project is archived', () => {
     const onMoveStatus = vi.fn();
 
