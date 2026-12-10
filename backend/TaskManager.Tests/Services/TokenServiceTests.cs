@@ -34,7 +34,7 @@ public class TokenServiceTests
     {
         var config = BuildConfig(key: null);
 
-        Assert.Throws<Exception>(() => new TokenService(config));
+        Assert.Throws<InvalidOperationException>(() => new TokenService(config));
     }
 
     [Fact]
@@ -67,7 +67,9 @@ public class TokenServiceTests
             out var validatedToken);
 
         Assert.NotNull(validatedToken);
-        Assert.Equal(user.Id.ToString(), principal.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+        var nameIdClaims = principal.FindAll(ClaimTypes.NameIdentifier).ToList();
+        Assert.Single(nameIdClaims);
+        Assert.Equal(user.Id.ToString(), nameIdClaims[0].Value);
         Assert.Equal(user.Email, principal.FindFirst(ClaimTypes.Email)?.Value ?? principal.FindFirst(JwtRegisteredClaimNames.Email)?.Value);
     }
 

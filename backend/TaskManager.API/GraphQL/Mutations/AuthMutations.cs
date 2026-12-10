@@ -39,9 +39,18 @@ namespace TaskManager.API.GraphQL.Mutations
 
             var newAccessToken = tokenService.CreateToken(user);
             var newRefreshToken = tokenService.GenerateRefreshToken();
-            var newExpiryTime = DateTime.UtcNow.AddDays(7); 
+            var newExpiryTime = DateTime.UtcNow.AddDays(7);
 
-            await userRepository.UpdateRefreshTokenAsync(user.Id, RefreshTokenHasher.Hash(newRefreshToken), newExpiryTime);
+            var rotated = await userRepository.TryRotateRefreshTokenAsync(
+                user.Id,
+                user.RefreshToken!,
+                RefreshTokenHasher.Hash(newRefreshToken),
+                newExpiryTime);
+
+            if (!rotated)
+            {
+                throw new GraphQLException("Токен оновлення вже використано або недійсний. Увійдіть повторно.");
+            }
 
             return new AuthPayload
             {

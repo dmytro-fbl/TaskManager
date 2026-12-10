@@ -14,7 +14,8 @@ import {
   InfoIcon,
   LockIcon,
 } from '../../components/icons';
-import { Badge, Button, Card, Field, inputClass, useToast, type BadgeColor } from '../../components/ui';
+import { Badge, Button, Card, Field, inputClass, useToast } from '../../components/ui';
+import { getPriorityMeta } from '../Dashboard/Project/taskBoardUtils';
 import { EditTaskModal } from './components/EditTaskModal';
 import { TaskWorklogsCard } from './components/TaskWorklogsCard';
 import { TaskAssignmentsCard, type TaskAssignmentItem } from './components/TaskAssignmentsCard';
@@ -78,13 +79,6 @@ interface ProjectTaskContextData {
   projectMemberships: ProjectMembership[];
   projectRoles: ProjectRole[];
 }
-
-const PRIORITY_META: Record<string, { label: string; color: BadgeColor }> = {
-  critical: { label: 'Критичний пріоритет', color: 'red' },
-  high: { label: 'Високий пріоритет', color: 'red' },
-  medium: { label: 'Середній пріоритет', color: 'amber' },
-  low: { label: 'Низький пріоритет', color: 'slate' },
-};
 
 function getDeadlineBadge(dueDate?: string | null, isArchived?: boolean) {
   if (!dueDate || isArchived) return null;
@@ -209,10 +203,7 @@ export function TaskDetailsPage() {
     );
   }
 
-  const priorityMeta = PRIORITY_META[task.priority.toLowerCase()] ?? {
-    label: task.priority,
-    color: 'slate' as BadgeColor,
-  };
+  const priorityMeta = getPriorityMeta(task.priority);
 
   const handleStatusChange = async (newStatusId: string) => {
     if (!canEditTask) return;

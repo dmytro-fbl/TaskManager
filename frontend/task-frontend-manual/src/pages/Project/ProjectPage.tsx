@@ -7,6 +7,7 @@ import {
 } from '../../graphql/queries/project/projectQuery';
 import { CalendarIcon, PlusIcon } from '../../components/icons';
 import { Badge, BudgetProgress, Button, Card, Modal } from '../../components/ui';
+import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import { CreateProjectForm } from './components/CreateProjectForm';
 
 interface ProjectItem {
@@ -106,8 +107,8 @@ export function ProjectsPage() {
 
   if (error && !projectsData) {
     return (
-      <Card className="p-6 text-center text-sm text-red-600">
-        Помилка завантаження проєктів: {error.message}
+      <Card className="p-6 text-center text-sm text-rose-600">
+        {getFriendlyErrorMessage(error) || 'Не вдалося завантажити проєкти.'}
       </Card>
     );
   }

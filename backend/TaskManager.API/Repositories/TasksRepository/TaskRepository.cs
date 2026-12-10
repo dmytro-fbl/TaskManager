@@ -33,11 +33,13 @@ namespace TaskManager.API.Repositories.TasksRepository
                     title, notes, priority, start_date, due_date,
                     created_at, updated_at, completed_at
                 )
-                VALUES (
+                SELECT
                     @id, @projectId, @authorId, @statusId,
                     @title, @notes, @priority, @startDate, @dueDate,
-                    @createdAt, @updatedAt, @completedAt
-                )
+                    @createdAt, @updatedAt,
+                    CASE WHEN ps.is_final THEN COALESCE(@completedAt, @createdAt) ELSE @completedAt END
+                FROM app.project_statuses ps
+                WHERE ps.id = @statusId
                 RETURNING id;";
 
             var createdTaskId = await connection.ExecuteScalarAsync<Guid?>(sql, new

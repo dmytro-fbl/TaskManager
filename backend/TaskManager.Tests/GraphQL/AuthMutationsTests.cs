@@ -30,6 +30,12 @@ public class AuthMutationsTests
         _userRepoMock.Setup(r => r.GetUserByEmail("user@test.com")).ReturnsAsync(user);
         _tokenServiceMock.Setup(t => t.CreateToken(user)).Returns("new-access");
         _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("new-refresh");
+        _userRepoMock.Setup(r => r.TryRotateRefreshTokenAsync(
+                user.Id,
+                RefreshTokenHasher.Hash("old-refresh"),
+                RefreshTokenHasher.Hash("new-refresh"),
+                It.IsAny<DateTime>()))
+            .ReturnsAsync(true);
 
         var payload = await _sut.RefreshTokenAsync(
             "user@test.com",
@@ -40,8 +46,41 @@ public class AuthMutationsTests
         Assert.Equal("new-access", payload.AccessToken);
         Assert.Equal("new-refresh", payload.RefreshToken);
         _userRepoMock.Verify(
-            r => r.UpdateRefreshTokenAsync(user.Id, RefreshTokenHasher.Hash("new-refresh"), It.IsAny<DateTime?>()),
+            r => r.TryRotateRefreshTokenAsync(
+                user.Id,
+                RefreshTokenHasher.Hash("old-refresh"),
+                RefreshTokenHasher.Hash("new-refresh"),
+                It.IsAny<DateTime>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task RefreshTokenAsync_Throws_WhenConcurrentRotationAlreadyConsumedToken()
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = "user@test.com",
+            IsActive = true,
+            RefreshToken = RefreshTokenHasher.Hash("old-refresh"),
+            RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1)
+        };
+
+        _userRepoMock.Setup(r => r.GetUserByEmail("user@test.com")).ReturnsAsync(user);
+        _tokenServiceMock.Setup(t => t.CreateToken(user)).Returns("new-access");
+        _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("new-refresh");
+        _userRepoMock.Setup(r => r.TryRotateRefreshTokenAsync(
+                user.Id,
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<DateTime>()))
+            .ReturnsAsync(false);
+
+        await Assert.ThrowsAsync<GraphQLException>(() => _sut.RefreshTokenAsync(
+            "user@test.com",
+            "old-refresh",
+            _userRepoMock.Object,
+            _tokenServiceMock.Object));
     }
 
     [Fact]

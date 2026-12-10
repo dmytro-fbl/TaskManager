@@ -42,10 +42,18 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             }
 
             if (string.IsNullOrWhiteSpace(input.Title) ||
-                input.Title.Trim().Length < 2)
+                input.Title.Trim().Length < 2 ||
+                input.Title.Trim().Length > 200)
             {
                 throw new GraphQLException(
-                    "Назва таски має бути довшою за 2 символи."
+                    "Назва таски має містити від 2 до 200 символів."
+                );
+            }
+
+            if ((input.Notes?.Trim().Length ?? 0) > 5000)
+            {
+                throw new GraphQLException(
+                    "Опис таски не може перевищувати 5000 символів."
                 );
             }
 
@@ -191,8 +199,11 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             if (!hasAccess)
                 throw new GraphQLException("У вас немає доступу до редагування цієї таски.");
 
-            if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length < 2)
-                throw new GraphQLException("Назва таски має бути довшою за 2 символи.");
+            if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length < 2 || input.Title.Trim().Length > 200)
+                throw new GraphQLException("Назва таски має містити від 2 до 200 символів.");
+
+            if ((input.Notes?.Trim().Length ?? 0) > 5000)
+                throw new GraphQLException("Опис таски не може перевищувати 5000 символів.");
 
             if (!TaskPriorities.Allowed.Contains(input.Priority.Trim()))
                 throw new GraphQLException("Невірний пріоритет таски.");
@@ -218,8 +229,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IProjectMembershipRepository membershipRepository,
             [Service] IAccessService accessService)
         {
-            if (input.HoursSpent <= 0)
-                throw new GraphQLException("Вкажіть коректний час.");
+            if (input.HoursSpent <= 0 || input.HoursSpent > 9999.99m)
+                throw new GraphQLException("Кількість годин повинна бути від 0.01 до 9999.99.");
 
             var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
             var currentUserId = user.Id;
@@ -246,8 +257,8 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             [Service] IProjectMembershipRepository membershipRepository,
             [Service] IAccessService accessService)
         {
-            if (input.HoursSpent <= 0)
-                throw new GraphQLException("Кількість годин повинна бути більше 0.");
+            if (input.HoursSpent <= 0 || input.HoursSpent > 9999.99m)
+                throw new GraphQLException("Кількість годин повинна бути від 0.01 до 9999.99.");
 
             var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
             var currentUserId = user.Id;

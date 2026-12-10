@@ -39,13 +39,13 @@ describe('ToastProvider & useToast', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Збережено');
 
     fireEvent.click(screen.getByText('Show Error'));
-    expect(screen.getByRole('status')).toHaveTextContent('Помилка доступу');
+    expect(screen.getByRole('alert')).toHaveTextContent('Помилка доступу');
 
     fireEvent.click(screen.getByLabelText('Закрити сповіщення'));
     act(() => {
       vi.advanceTimersByTime(350);
     });
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('auto-dismisses toast after duration', () => {

@@ -6,6 +6,7 @@ import {
   GET_PROJECT_MEMBERSHIPS,
 } from '../../../graphql/queries/project/projectQuery';
 import { useAuth } from '../../../context/AuthContext';
+import { getFriendlyErrorMessage } from '../../../utils/errorHandler';
 import { formatHoursMinutes, roundHours } from '../../../utils/timeFormat';
 import {
   ArrowLeftIcon,
@@ -99,8 +100,8 @@ export function ProjectDetailsPage() {
 
   if (projectError && !projectData) {
     return (
-      <Card className="p-6 text-center text-sm text-red-600">
-        Помилка завантаження проєкту: {projectError.message}
+      <Card className="p-6 text-center text-sm text-rose-600">
+        {getFriendlyErrorMessage(projectError) || 'Не вдалося завантажити проєкт.'}
       </Card>
     );
   }
