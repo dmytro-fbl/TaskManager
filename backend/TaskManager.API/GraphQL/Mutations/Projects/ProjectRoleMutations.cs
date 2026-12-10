@@ -1,9 +1,8 @@
-﻿using HotChocolate.Authorization;
-using System.Security.Claims;
-using TaskManager.API.Extensions;
+﻿using System.Security.Claims;
+using HotChocolate.Authorization;
 using TaskManager.API.Models.Constants;
-using TaskManager.API.Repositories;
 using TaskManager.API.Repositories.ProjectsRepository;
+using TaskManager.API.Repositories.TasksRepository;
 using TaskManager.API.Services;
 
 namespace TaskManager.API.GraphQL.Mutations.Projects
@@ -18,43 +17,53 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             string projectRole,
             Guid? roleLabelId,
             [Service] IProjectMembershipRepository projectRepository,
+            [Service] ITaskRepository taskRepository,
             [Service] IAccessService accessService,
             ClaimsPrincipal claimsPrincipal)
         {
             var currentUser = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
             var currentUserId = currentUser.Id;
-            await accessService.EnsureProjectNotArchivedAsync(projectId);
+            var project = await accessService.EnsureProjectNotArchivedAsync(projectId);
 
-            if (currentUserId == userId)
-            {
-                throw new GraphQLException("Ви не можете змінювати власну роль у проєкті.");
-            }
+            await accessService.EnsureProjectManagerOrAdminAsync(
+                claimsPrincipal,
+                projectId,
+                project.OwnerId,
+                "Тільки менеджер проєкту або системний адміністратор може змінювати ролі учасників.");
 
-            if (!ProjectRoles.Allowed.Contains(projectRole))
+            var normalizedRole = projectRole?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!ProjectRoles.Allowed.Contains(normalizedRole))
             {
                 throw new GraphQLException("Невірна роль проєкту.");
             }
 
-            bool hasAccess = currentUser.IsAdmin;
-
-            if (!hasAccess)
+            if (project.OwnerId == userId && normalizedRole != ProjectRoles.Manager)
             {
-                var currentUserRole = await projectRepository.GetUserProjectRoleAsync(projectId, currentUserId);
-                if (currentUserRole == ProjectRoles.Manager)
+                throw new GraphQLException("Не можна змінити системну роль власника проєкту.");
+            }
+
+            if (currentUserId == userId)
+            {
+                var currentRole = await projectRepository.GetUserProjectRoleAsync(projectId, userId);
+                if (!string.Equals(currentRole, normalizedRole, StringComparison.Ordinal))
                 {
-                    hasAccess = true;
+                    throw new GraphQLException("Ви не можете змінювати власну роль у проєкті.");
                 }
             }
 
-            if (!hasAccess)
+            if (roleLabelId.HasValue)
             {
-                throw new GraphQLException("Тільки менеджер проєкту або системний адміністратор може змінювати ролі інших учасників.");
+                var isValidRole = await taskRepository.IsRoleInProjectAsync(projectId, roleLabelId.Value);
+                if (!isValidRole)
+                {
+                    throw new GraphQLException("Вказана роль не належить цьому проєкту.");
+                }
             }
 
             var success = await projectRepository.UpdateProjectMembershipRoleAsync(
                 projectId,
                 userId,
-                projectRole,
+                normalizedRole,
                 roleLabelId,
                 currentUserId
             );
@@ -65,7 +74,6 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             }
 
             return true;
-
         }
     }
 }

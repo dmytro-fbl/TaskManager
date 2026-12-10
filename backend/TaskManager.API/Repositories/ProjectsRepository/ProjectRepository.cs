@@ -56,6 +56,18 @@ namespace TaskManager.API.Repositories.ProjectsRepository
             return await connection.QuerySingleOrDefaultAsync<Project>(sql, new { projectId });
         }
 
+        public async Task<Project?> GetProjectMetaAsync(Guid projectId)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            const string sql = @"
+                SELECT id, owner_id, status, is_archived, deadline
+                FROM app.projects
+                WHERE id = @projectId;";
+
+            return await connection.QuerySingleOrDefaultAsync<Project>(sql, new { projectId });
+        }
+
         public async Task<IEnumerable<Project>> GetUserProjectsAsync(Guid userId)
         {
             await using var connection = await _dataSource.OpenConnectionAsync();

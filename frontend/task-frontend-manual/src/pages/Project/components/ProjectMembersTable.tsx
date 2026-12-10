@@ -28,11 +28,13 @@ interface ProjectMembership {
 
 interface ProjectMembersTableProps {
   projectId: string;
+  projectOwnerId?: string | null;
   isArchived?: boolean;
 }
 
 export function ProjectMembersTable({
   projectId,
+  projectOwnerId = null,
   isArchived = false,
 }: ProjectMembersTableProps) {
   const { showToast } = useToast();
@@ -65,7 +67,10 @@ export function ProjectMembersTable({
 
   const currentUserMembership = memberships.find((m) => m.userId === currentUserId);
   const canManageRoles =
-    !isArchived && (isAdmin || currentUserMembership?.projectRole === 'manager');
+    !isArchived &&
+    (isAdmin ||
+      Boolean(projectOwnerId && projectOwnerId === currentUserId) ||
+      currentUserMembership?.projectRole === 'manager');
 
   const getRoleLabelName = (roleLabelId?: string | null) => {
     if (!roleLabelId) return null;
@@ -188,6 +193,7 @@ export function ProjectMembersTable({
           <tbody className="divide-y divide-slate-100">
             {memberships.map((membership) => {
               const isSelf = membership.userId === currentUserId;
+              const isOwner = Boolean(projectOwnerId && membership.userId === projectOwnerId);
               const roleLabel = getRoleLabelName(membership.roleLabelId);
 
               return (
@@ -197,12 +203,15 @@ export function ProjectMembersTable({
                     {isSelf && (
                       <span className="ml-1.5 text-xs font-normal text-slate-400">(ви)</span>
                     )}
+                    {isOwner && (
+                      <span className="ml-1.5 text-xs font-normal text-blue-600">(власник)</span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
                     {membership.user.email}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    {canManageRoles && !isSelf ? (
+                    {canManageRoles && !isSelf && !isOwner ? (
                       <select
                         disabled={updating}
                         value={membership.projectRole}
@@ -240,7 +249,7 @@ export function ProjectMembersTable({
                     )}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    {canManageRoles && !isSelf ? (
+                    {canManageRoles && !isSelf && !isOwner ? (
                       <Button
                         variant="danger"
                         size="sm"

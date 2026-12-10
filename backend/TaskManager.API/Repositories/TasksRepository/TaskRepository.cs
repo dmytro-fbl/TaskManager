@@ -197,8 +197,9 @@ namespace TaskManager.API.Repositories.TasksRepository
                     SELECT 1
                     FROM app.tasks t
                     LEFT JOIN app.task_assignments ta ON t.id = ta.task_id
+                    LEFT JOIN app.worklogs w ON t.id = w.task_id
                     WHERE t.project_id = @projectId
-                      AND (t.author_id = @userId OR ta.user_id = @userId)
+                      AND (t.author_id = @userId OR ta.user_id = @userId OR w.user_id = @userId)
                 );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { projectId, userId });
@@ -260,7 +261,7 @@ namespace TaskManager.API.Repositories.TasksRepository
                 taskId = input.TaskId,
                 userId,
                 hoursSpent = input.HoursSpent,
-                logDate = DateOnly.FromDateTime(now.UtcDateTime),
+                logDate = now,
                 description = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim(),
                 createdAt = now
             }) > 0;
@@ -323,6 +324,7 @@ namespace TaskManager.API.Repositories.TasksRepository
                     w.task_id,
                     u.id AS user_id,
                     u.name AS user_name,
+                    COALESCE(w.role_label_id, ta.role_id) AS role_label_id,
                     prl.name AS role_name,
                     w.hours_spent,
                     w.log_date,
@@ -330,9 +332,9 @@ namespace TaskManager.API.Repositories.TasksRepository
                 FROM app.worklogs w
                 JOIN app.users u ON w.user_id = u.id
                 LEFT JOIN app.task_assignments ta ON ta.task_id = w.task_id AND ta.user_id = w.user_id
-                LEFT JOIN app.project_role_labels prl ON ta.role_id = prl.id
+                LEFT JOIN app.project_role_labels prl ON COALESCE(w.role_label_id, ta.role_id) = prl.id
                 WHERE w.task_id = @taskId
-                ORDER BY w.log_date DESC;";
+                ORDER BY w.log_date DESC, w.created_at DESC;";
 
             return await connection.QueryAsync<WorkLogDTO>(sql, new { taskId });
         }

@@ -243,6 +243,7 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             ClaimsPrincipal claimsPrincipal,
             [Service] ITaskRepository taskRepository,
             [Service] IUserRepository userRepository,
+            [Service] IProjectMembershipRepository membershipRepository,
             [Service] IAccessService accessService)
         {
             if (input.HoursSpent <= 0)
@@ -256,8 +257,14 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Запис трекінгу часу не знайдено.");
 
             var task = await taskRepository.GetTaskByIdAsync(worklog.TaskId);
-            if (task != null)
-                await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+            if (task == null)
+                throw new GraphQLException("Таску не знайдено.");
+
+            await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+
+            var hasProjectAccess = user.IsAdmin || await membershipRepository.IsUserInProjectAsync(task.ProjectId, currentUserId);
+            if (!hasProjectAccess)
+                throw new GraphQLException("У вас немає доступу до цього проєкту.");
 
             if (worklog.UserId != currentUserId)
                 throw new GraphQLException("Ви можете редагувати лише власний трекінг часу.");
@@ -271,6 +278,7 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
             ClaimsPrincipal claimsPrincipal,
             [Service] ITaskRepository taskRepository,
             [Service] IUserRepository userRepository,
+            [Service] IProjectMembershipRepository membershipRepository,
             [Service] IAccessService accessService)
         {
             var user = await accessService.EnsureCurrentUserAsync(claimsPrincipal);
@@ -281,8 +289,14 @@ namespace TaskManager.API.GraphQL.Mutations.Projects
                 throw new GraphQLException("Запис трекінгу часу не знайдено.");
 
             var task = await taskRepository.GetTaskByIdAsync(worklog.TaskId);
-            if (task != null)
-                await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+            if (task == null)
+                throw new GraphQLException("Таску не знайдено.");
+
+            await accessService.EnsureProjectNotArchivedAsync(task.ProjectId);
+
+            var hasProjectAccess = user.IsAdmin || await membershipRepository.IsUserInProjectAsync(task.ProjectId, currentUserId);
+            if (!hasProjectAccess)
+                throw new GraphQLException("У вас немає доступу до цього проєкту.");
 
             if (worklog.UserId != currentUserId && !user.IsAdmin)
                 throw new GraphQLException("Ви можете видаляти лише власний трекінг часу.");

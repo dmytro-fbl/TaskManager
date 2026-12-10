@@ -84,15 +84,17 @@ export function TaskCommentsSection({
   const [commentToDelete, setCommentToDelete] = useState<TaskComment | null>(null);
   const [commentError, setCommentError] = useState<string | null>(null);
 
-  const { data, loading, refetch } = useQuery<{ taskComments: TaskComment[] }>(
-    GET_TASK_COMMENTS,
-    {
-      variables: { taskId },
-      fetchPolicy: 'cache-and-network',
-    },
-  );
+  const { data, loading, error: commentsError, refetch } = useQuery<{
+    taskComments: TaskComment[];
+  }>(GET_TASK_COMMENTS, {
+    variables: { taskId },
+    fetchPolicy: 'cache-and-network',
+  });
 
-  const [fetchVersions, { data: versionsData, loading: fetchingVersions }] = useLazyQuery<{
+  const [
+    fetchVersions,
+    { data: versionsData, loading: fetchingVersions, error: versionsError },
+  ] = useLazyQuery<{
     taskCommentVersions: TaskCommentVersion[];
   }>(GET_TASK_COMMENT_VERSIONS, {
     fetchPolicy: 'network-only',
@@ -105,21 +107,40 @@ export function TaskCommentsSection({
   const comments = data?.taskComments ?? [];
 
   const sortedComments = useMemo(() => {
-    const roots = comments.filter((c) => !c.parentCommentId);
+    const byId = new Set(comments.map((c) => c.id));
     const repliesByParent = new Map<string, TaskComment[]>();
+    const roots: TaskComment[] = [];
+
     for (const comment of comments) {
-      if (comment.parentCommentId) {
+      if (comment.parentCommentId && byId.has(comment.parentCommentId)) {
         const list = repliesByParent.get(comment.parentCommentId) ?? [];
         list.push(comment);
         repliesByParent.set(comment.parentCommentId, list);
+      } else {
+        roots.push(comment);
       }
     }
+
     const flattened: TaskComment[] = [];
+    const visited = new Set<string>();
+
+    const appendThread = (comment: TaskComment) => {
+      if (visited.has(comment.id)) return;
+      visited.add(comment.id);
+      flattened.push(comment);
+      const children = repliesByParent.get(comment.id) ?? [];
+      for (const child of children) {
+        appendThread(child);
+      }
+    };
+
     for (const root of roots) {
-      flattened.push(root);
-      const children = repliesByParent.get(root.id) ?? [];
-      flattened.push(...children);
+      appendThread(root);
     }
+    for (const comment of comments) {
+      appendThread(comment);
+    }
+
     return flattened;
   }, [comments]);
 
@@ -147,6 +168,7 @@ export function TaskCommentsSection({
       });
       setNewComment('');
       setReplyingTo(null);
+      setVisibleCount((prev) => Math.max(prev, comments.length + 1));
       await refetch();
       showToast('Коментар додано');
     } catch (err) {
@@ -231,6 +253,10 @@ export function TaskCommentsSection({
 
         {loading && !data ? (
           <p className="py-4 text-sm text-slate-400">Завантаження обговорення...</p>
+        ) : commentsError && !data ? (
+          <p className="py-4 text-sm text-rose-600">
+            {getFriendlyErrorMessage(commentsError) || 'Не вдалося завантажити коментарі.'}
+          </p>
         ) : visibleComments.length === 0 ? (
           <p className="py-4 text-sm text-slate-400">
             Коментарів поки що немає. Почніть обговорення нижче.
@@ -289,7 +315,7 @@ export function TaskCommentsSection({
                         </span>
                       </button>
                       {isDeletedRevealed && (
-                        <p className="mt-1 text-slate-400 italic whitespace-pre-wrap">
+                        <p className="mt-1 text-slate-400 italic whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                           {comment.body}
                         </p>
                       )}
@@ -330,31 +356,43 @@ export function TaskCommentsSection({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-slate-700 mt-1 whitespace-pre-wrap leading-relaxed">
+                    <p className="text-slate-700 mt-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                       {comment.body}
                     </p>
                   )}
 
-                  {isHistoryOpen && (
-                    <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-xs">
-                      <div className="font-medium text-slate-500">Історія редагувань</div>
-                      {fetchingVersions ? (
-                        <div className="text-slate-400">Завантаження...</div>
-                      ) : versionsData?.taskCommentVersions &&
-                        versionsData.taskCommentVersions.length > 0 ? (
-                        versionsData.taskCommentVersions.map((version, index) => (
-                          <div key={version.id} className="text-slate-600">
-                            <span className="font-medium text-slate-400 mr-1.5">
-                              v{index + 1} ({formatTime(version.changedAt)}):
-                            </span>
-                            {version.previousBody}
+                  {isHistoryOpen && (() => {
+                    const commentVersions = (versionsData?.taskCommentVersions ?? []).filter(
+                      (version) => version.commentId === comment.id,
+                    );
+                    return (
+                      <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-xs">
+                        <div className="font-medium text-slate-500">Історія редагувань</div>
+                        {fetchingVersions ? (
+                          <div className="text-slate-400">Завантаження...</div>
+                        ) : versionsError ? (
+                          <div className="text-rose-600">
+                            {getFriendlyErrorMessage(versionsError) ||
+                              'Не вдалося завантажити історію редагувань.'}
                           </div>
-                        ))
-                      ) : (
-                        <div className="text-slate-400">Попередня версія недоступна</div>
-                      )}
-                    </div>
-                  )}
+                        ) : commentVersions.length > 0 ? (
+                          commentVersions.map((version, index) => (
+                            <div
+                              key={version.id}
+                              className="text-slate-600 break-words [overflow-wrap:anywhere]"
+                            >
+                              <span className="font-medium text-slate-400 mr-1.5">
+                                v{index + 1} ({formatTime(version.changedAt)}):
+                              </span>
+                              {version.previousBody}
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-slate-400">Попередня версія недоступна</div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {canComment && !comment.isDeleted && editingId !== comment.id && (
                     <div className="flex items-center gap-3 text-xs text-slate-500 mt-1.5">

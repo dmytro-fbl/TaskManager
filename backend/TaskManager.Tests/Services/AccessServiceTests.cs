@@ -34,8 +34,11 @@ public partial class AccessServiceTests
         _userRepoMock.Setup(r => r.GetUserByIdAsync(userId)).ReturnsAsync(user);
 
         var result = await _sut.EnsureCurrentUserAsync(CreatePrincipal(userId));
+        var secondResult = await _sut.EnsureCurrentUserAsync(CreatePrincipal(userId));
 
         Assert.Equal(userId, result.Id);
+        Assert.Same(result, secondResult);
+        _userRepoMock.Verify(r => r.GetUserByIdAsync(userId), Times.Once);
     }
 
     [Fact]

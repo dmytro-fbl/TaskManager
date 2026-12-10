@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { UPDATE_TASK_DETAILS } from '../../../graphql/mutations/taskmut/taskMutation';
 import { getFriendlyErrorMessage, type CustomApolloError } from '../../../utils/errorHandler';
@@ -34,22 +34,27 @@ export function EditTaskModal({
   const { showToast } = useToast();
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes || '');
-  const [priority, setPriority] = useState(task.priority || 'medium');
+  const [priority, setPriority] = useState(task.priority?.toLowerCase() || 'medium');
   const [startDate, setStartDate] = useState(toDateInputValue(task.startDate));
   const [dueDate, setDueDate] = useState(toDateInputValue(task.dueDate));
   const [formError, setFormError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
+
+  const [updateTaskDetails, { loading, error, reset: resetUpdate }] =
+    useMutation(UPDATE_TASK_DETAILS);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setTitle(task.title);
-    setNotes(task.notes || '');
-    setPriority(task.priority || 'medium');
-    setStartDate(toDateInputValue(task.startDate));
-    setDueDate(toDateInputValue(task.dueDate));
-    setFormError(null);
-  }, [isOpen, task]);
-
-  const [updateTaskDetails, { loading, error }] = useMutation(UPDATE_TASK_DETAILS);
+    if (isOpen && !wasOpenRef.current) {
+      setTitle(task.title);
+      setNotes(task.notes || '');
+      setPriority(task.priority?.toLowerCase() || 'medium');
+      setStartDate(toDateInputValue(task.startDate));
+      setDueDate(toDateInputValue(task.dueDate));
+      setFormError(null);
+      resetUpdate();
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, task, resetUpdate]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();

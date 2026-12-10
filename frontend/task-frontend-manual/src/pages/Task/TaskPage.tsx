@@ -37,33 +37,43 @@ interface TaskItem {
 
 interface ProjectStatus {
   id: string;
+  projectId: string;
   name: string;
   category: string;
   color?: string | null;
+  sortOrder: number;
+  isFinal: boolean;
 }
 
 interface ProjectMembership {
+  id: string;
+  projectId: string;
   userId: string;
   projectRole?: string;
+  roleLabelId?: string | null;
+  joinedAt?: string;
   user: {
     id: string;
     name: string;
     email: string;
+    isAdmin?: boolean;
   };
 }
 
 interface ProjectRole {
   id: string;
+  projectId: string;
   name: string;
 }
 
 interface ProjectTaskContextData {
   project: {
     id: string;
+    ownerId?: string | null;
     isArchived: boolean;
     status: string;
   } | null;
-  projectTasks: TaskItem[];
+  task: TaskItem | null;
   projectStatuses: ProjectStatus[];
   projectMemberships: ProjectMembership[];
   projectRoles: ProjectRole[];
@@ -91,11 +101,11 @@ export function TaskDetailsPage() {
   const { showToast } = useToast();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, loading: authLoading } = useAuth();
 
   const projectQuery = useQuery<ProjectTaskContextData>(GET_PROJECT_DETAILS_FOR_TASK, {
-    variables: { projectId },
-    skip: !projectId,
+    variables: { projectId, taskId },
+    skip: !projectId || !taskId,
     fetchPolicy: 'cache-and-network',
   });
 
@@ -110,8 +120,15 @@ export function TaskDetailsPage() {
 
   const [updateTaskStatus, { loading: updatingStatus }] = useMutation(UPDATE_TASK_STATUS);
 
-  const task = projectQuery.data?.projectTasks?.find((item) => item.id === taskId);
-  const statuses = projectQuery.data?.projectStatuses ?? [];
+  const rawTask = projectQuery.data?.task ?? null;
+  const task = rawTask && rawTask.projectId === projectId ? rawTask : null;
+  const statuses = useMemo(
+    () =>
+      [...(projectQuery.data?.projectStatuses ?? [])].sort(
+        (a, b) => a.sortOrder - b.sortOrder,
+      ),
+    [projectQuery.data?.projectStatuses],
+  );
   const memberships = projectQuery.data?.projectMemberships ?? [];
   const roles = projectQuery.data?.projectRoles ?? [];
   const assignments = assignmentsQuery.data?.taskAssignments ?? [];
@@ -133,17 +150,23 @@ export function TaskDetailsPage() {
 
   const currentUserId = currentUser?.id;
   const isAdmin = currentUser?.isAdmin ?? false;
+  const isOwner = Boolean(
+    currentUserId && projectQuery.data?.project?.ownerId === currentUserId,
+  );
   const currentMembership = memberships.find((m) => m.userId === currentUserId);
-  const isMember = Boolean(currentMembership);
+  const isMember =
+    isOwner ||
+    currentMembership?.projectRole === 'manager' ||
+    currentMembership?.projectRole === 'contributor';
   const isProjectArchived =
     Boolean(projectQuery.data?.project?.isArchived) ||
     projectQuery.data?.project?.status?.toLowerCase() === 'archived';
   const canEditTask = Boolean((isAdmin || isMember) && !isProjectArchived);
   const canManageAssignees = Boolean(
-    (isAdmin || currentMembership?.projectRole === 'manager') && !isProjectArchived,
+    (isAdmin || isOwner || currentMembership?.projectRole === 'manager') && !isProjectArchived,
   );
 
-  if (projectQuery.loading && !projectQuery.data) {
+  if (authLoading || (projectQuery.loading && !projectQuery.data)) {
     return (
       <div className="space-y-4">
         <div className="h-8 w-40 bg-slate-200 rounded animate-pulse" />
@@ -151,6 +174,23 @@ export function TaskDetailsPage() {
           <div className="h-5 w-64 bg-slate-200 rounded" />
         </Card>
       </div>
+    );
+  }
+
+  if (projectQuery.error && !projectQuery.data) {
+    return (
+      <Card className="p-8 text-center space-y-3">
+        <p className="text-sm text-rose-600">
+          {getFriendlyErrorMessage(projectQuery.error) || 'Не вдалося завантажити завдання.'}
+        </p>
+        {projectId && (
+          <Link to={`/projects/${projectId}`}>
+            <Button variant="secondary" size="sm">
+              Назад до проєкту
+            </Button>
+          </Link>
+        )}
+      </Card>
     );
   }
 

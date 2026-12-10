@@ -94,10 +94,39 @@ public class TaskMutationsTests
             .ReturnsAsync(new TaskItem { Id = taskId, ProjectId = projectId });
         _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
             .ReturnsAsync(new Project { Id = projectId });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, callerId))
+            .ReturnsAsync(true);
 
         await Assert.ThrowsAsync<GraphQLException>(() => _sut.UpdateWorkLog(
             new UpdateWorkLogInput { WorkLogId = workLogId, HoursSpent = 1m },
-            Principal(), _taskRepoMock.Object, _userRepoMock.Object, _accessServiceMock.Object));
+            Principal(), _taskRepoMock.Object, _userRepoMock.Object, _membershipRepoMock.Object, _accessServiceMock.Object));
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteWorkLog_Throw_WhenCallerIsNoLongerProjectMember()
+    {
+        var callerId = Guid.NewGuid();
+        var workLogId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+
+        _accessServiceMock.Setup(a => a.EnsureCurrentUserAsync(It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync(new User { Id = callerId, IsAdmin = false, IsActive = true });
+        _taskRepoMock.Setup(r => r.GetWorkLogByIdAsync(workLogId))
+            .ReturnsAsync(new WorkLogDTO { Id = workLogId, TaskId = taskId, UserId = callerId });
+        _taskRepoMock.Setup(r => r.GetTaskByIdAsync(taskId))
+            .ReturnsAsync(new TaskItem { Id = taskId, ProjectId = projectId });
+        _accessServiceMock.Setup(a => a.EnsureProjectNotArchivedAsync(projectId))
+            .ReturnsAsync(new Project { Id = projectId });
+        _membershipRepoMock.Setup(m => m.IsUserInProjectAsync(projectId, callerId))
+            .ReturnsAsync(false);
+
+        await Assert.ThrowsAsync<GraphQLException>(() => _sut.UpdateWorkLog(
+            new UpdateWorkLogInput { WorkLogId = workLogId, HoursSpent = 2m },
+            Principal(), _taskRepoMock.Object, _userRepoMock.Object, _membershipRepoMock.Object, _accessServiceMock.Object));
+
+        await Assert.ThrowsAsync<GraphQLException>(() => _sut.DeleteWorkLog(
+            workLogId, Principal(), _taskRepoMock.Object, _userRepoMock.Object, _membershipRepoMock.Object, _accessServiceMock.Object));
     }
 
     [Fact]

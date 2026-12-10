@@ -97,43 +97,53 @@ export const GET_PROJECTS = gql`
 `;
 
 export const GET_PROJECT_DETAILS_FOR_TASK = gql`
-    query GetProjectDetailsForTask($projectId: UUID!) {
+    query GetProjectDetailsForTask($projectId: UUID!, $taskId: UUID!) {
         project(id: $projectId) {
             id
+            ownerId
             isArchived
             status
         }
-        projectTasks(projectId: $projectId) {
+        task(id: $taskId) {
             id
-            projectId 
-            authorId 
-            assigneeIds 
-            statusId 
-            title 
-            notes 
-            priority 
-            startDate 
-            dueDate  
-            createdAt 
+            projectId
+            authorId
+            assigneeIds
+            statusId
+            title
+            notes
+            priority
+            startDate
+            dueDate
+            createdAt
             updatedAt
         }
-        projectStatuses(projectId: $projectId) { 
-            id 
-            name 
-            category 
-            color 
+        projectStatuses(projectId: $projectId) {
+            id
+            projectId
+            name
+            category
+            color
+            sortOrder
+            isFinal
         }
-        projectMemberships(projectId: $projectId) { 
+        projectMemberships(projectId: $projectId) {
+            id
+            projectId
             userId
             projectRole
+            roleLabelId
+            joinedAt
             user {
-                id 
-                name 
+                id
+                name
                 email
-            } 
+                isAdmin
+            }
         }
-        projectRoles(projectId: $projectId){
+        projectRoles(projectId: $projectId) {
             id
+            projectId
             name
         }
     }

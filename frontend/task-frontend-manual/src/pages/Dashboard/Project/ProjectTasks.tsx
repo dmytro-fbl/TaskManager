@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
 import { GET_PROJECT_TASKS } from '../../../graphql/queries/task/taskQueries';
@@ -66,6 +66,7 @@ export function ProjectTasks({
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<ProjectTask | null>(null);
+  const movingTaskIdsRef = useRef<Set<string>>(new Set());
 
   const handleViewModeChange = (mode: TaskViewMode) => {
     setViewMode(mode);
@@ -140,7 +141,8 @@ export function ProjectTasks({
   }, [tasks, searchQuery, statusFilter, priorityFilter, viewMode]);
 
   const handleStatusChange = async (taskId: string, statusId: string) => {
-    if (isArchived) return;
+    if (isArchived || movingTaskIdsRef.current.has(taskId)) return;
+    movingTaskIdsRef.current.add(taskId);
     try {
       await updateTaskStatus({
         variables: { taskId, statusId },
@@ -159,6 +161,8 @@ export function ProjectTasks({
         getFriendlyErrorMessage(err as CustomApolloError) || 'Не вдалося змінити статус.',
         'error',
       );
+    } finally {
+      movingTaskIdsRef.current.delete(taskId);
     }
   };
 
